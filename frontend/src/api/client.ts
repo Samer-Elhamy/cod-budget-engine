@@ -47,7 +47,7 @@ async function parseJson<T>(res: Response): Promise<T> {
   return res.json() as Promise<T>
 }
 
-export const api = {
+export const httpApi = {
   async health(): Promise<{ status: string }> {
     const res = await fetch(`${baseUrl()}${API_PREFIX}/health`, {
       headers: authHeaders(),

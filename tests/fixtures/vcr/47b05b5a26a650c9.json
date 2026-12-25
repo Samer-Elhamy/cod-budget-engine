@@ -1,0 +1,7 @@
+{
+  "content": "[fake:fake/text-gen] تحليل مختصر بناءً على البيانات المتاحة فقط. seed=6856. لا تُستخدم أرقام ميزانية من النموذج.",
+  "model": "fake/text-gen",
+  "tokens_in": 2642,
+  "tokens_out": 28,
+  "tokens_cached": 2670
+}

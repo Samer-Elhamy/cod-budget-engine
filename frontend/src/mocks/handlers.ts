@@ -9,8 +9,9 @@ import {
   DEMO_SYSTEM,
   DEMO_USER,
   getPlan,
-  recommendations,
+  getRecommendations,
   setPlan,
+  setRecommendationStatus,
 } from "./data"
 
 const API = "/api/v1"
@@ -117,25 +118,19 @@ export const handlers = [
     const url = new URL(request.url)
     const status = url.searchParams.get("status") ?? "pending"
     return HttpResponse.json(
-      recommendations.filter((r) => r.status === status),
+      getRecommendations().filter((r) => r.status === status),
     )
   }),
 
   http.post(`${API}/recommendations/:rid/approve`, ({ params }) => {
     const rid = params.rid as string
-    recommendations = recommendations.map((r) =>
-      r.id === rid ? { ...r, status: "approved" as const } : r,
-    )
-    const rec = recommendations.find((r) => r.id === rid)
+    const rec = setRecommendationStatus(rid, "approved")
     return HttpResponse.json(rec ?? { id: rid, status: "approved" })
   }),
 
   http.post(`${API}/recommendations/:rid/reject`, ({ params }) => {
     const rid = params.rid as string
-    recommendations = recommendations.map((r) =>
-      r.id === rid ? { ...r, status: "rejected" as const } : r,
-    )
-    const rec = recommendations.find((r) => r.id === rid)
+    const rec = setRecommendationStatus(rid, "rejected")
     return HttpResponse.json(rec ?? { id: rid, status: "rejected" })
   }),
 

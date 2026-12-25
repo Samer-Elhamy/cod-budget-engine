@@ -2,42 +2,42 @@
   "seeds": 40,
   "weeks": 8,
   "margin_M": 0.05,
-  "margin_abs_egp": 6525.39209525695,
+  "margin_abs_egp": 6445.59059532748,
   "H1": {
     "hypothesis": "B profit > A",
-    "mean_B": -133404.16908489398,
-    "mean_A": -128784.42765794233,
+    "mean_B": -129210.90278140447,
+    "mean_A": -128231.28520744033,
     "bootstrap_ci_diff": {
-      "mean_diff": -4619.741426951638,
-      "ci_low": -5097.385231146289,
-      "ci_high": -4167.30655203292
+      "mean_diff": -979.6175739641374,
+      "ci_low": -1349.3283282358755,
+      "ci_high": -623.4049358734807
     },
-    "p_value_two_sided": 8.630512563862282e-22,
+    "p_value_two_sided": 3.531940464263924e-06,
     "supported": false
   },
   "H2": {
     "hypothesis": "B profit > A2",
-    "mean_B": -133404.16908489398,
-    "mean_A2": -129334.9289725807,
+    "mean_B": -129210.90278140447,
+    "mean_A2": -129293.24773080391,
     "bootstrap_ci_diff": {
-      "mean_diff": -4069.240112313267,
-      "ci_low": -4508.105934940034,
-      "ci_high": -3616.5835757977225
+      "mean_diff": 82.34494939946163,
+      "ci_low": -315.9105875191198,
+      "ci_high": 499.5819754840821
     },
-    "p_value_two_sided": 3.954468351184359e-20,
+    "p_value_two_sided": 0.6972687959999823,
     "supported": false
   },
   "H3": {
     "hypothesis": "B non-inferior to A and A2 (M=0.05) and superior to at least one",
     "non_inferiority_A": {
-      "mean_diff": -4619.741426951638,
-      "margin": 6525.39209525695,
-      "p_value": 3.3306690738754696e-16,
+      "mean_diff": -979.6175739641374,
+      "margin": 6445.59059532748,
+      "p_value": 0.0,
       "non_inferior": true
     },
     "non_inferiority_A2": {
-      "mean_diff": -4069.240112313267,
-      "margin": 6525.39209525695,
+      "mean_diff": 82.34494939946163,
+      "margin": 6445.59059532748,
       "p_value": 0.0,
       "non_inferior": true
     },
@@ -51,14 +51,14 @@
         "B_vs_A2": 0.05
       }
     },
-    "supported": false
+    "supported": true
   },
   "H4": {
     "hypothesis": "factorial engine effects",
     "engine_means": {
-      "a": -128784.42765794233,
-      "a2": -129334.9289725807,
-      "milp": -133404.16908489398
+      "a": -128231.28520744033,
+      "a2": -129293.24773080391,
+      "milp": -129210.90278140447
     },
     "factorial_supported": true
   },

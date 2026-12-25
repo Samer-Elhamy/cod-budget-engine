@@ -73,7 +73,7 @@ function PlanPage() {
             أسبوع {plan.week_start} · محرك {plan.engine}
           </p>
         </div>
-        <motionlessActions>
+        <div className="flex gap-2">
           <Button
             data-testid="generate-plan"
             onClick={() => generate.mutate()}
@@ -84,7 +84,7 @@ function PlanPage() {
           <Button variant="outline" onClick={exportCsv}>
             تصدير Ads Manager
           </Button>
-        </motionlessActions>
+        </div>
       </div>
 
       <Card>
@@ -174,7 +174,10 @@ function PlanPage() {
             <p className="text-muted-foreground">لا توصيات معلّقة</p>
           )}
           {recs.map((r) => (
-            <motionlessRec key={r.id} className="border rounded-lg p-3 flex flex-wrap gap-3 justify-between">
+            <div
+              key={r.id}
+              className="border rounded-lg p-3 flex flex-wrap gap-3 justify-between"
+            >
               <div>
                 <p className="font-medium">{r.title_ar}</p>
                 <p className="text-sm text-muted-foreground">{r.detail_ar}</p>
@@ -195,24 +198,10 @@ function PlanPage() {
                   رفض
                 </Button>
               </div>
-            </motionlessRec>
+            </div>
           ))}
         </CardContent>
       </Card>
     </div>
   )
-}
-
-function motionlessActions({ children }: { children: React.ReactNode }) {
-  return <div className="flex gap-2">{children}</div>
-}
-
-function motionlessRec({
-  children,
-  className,
-}: {
-  children: React.ReactNode
-  className?: string
-}) {
-  return <div className={className}>{children}</div>
 }

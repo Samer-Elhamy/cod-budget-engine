@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from core.milp import effective_prev_spend
+
 
 def default_constraints(state: dict[str, Any], constraints: dict[str, Any] | None) -> dict[str, Any]:
     c = dict(constraints or {})
@@ -81,7 +83,8 @@ def validate_decision(
                     "ad_set_id": g_id,
                 }
             )
-        prev = prev_by_id.get(g_id, b)
+        prev = prev_by_id.get(g_id, 0.0)
+        prev = effective_prev_spend(prev, budget_weekly, len(active_ids))
         if prev > 0:
             chg = abs(b - prev) / prev
             if chg > max_chg + 1e-6:

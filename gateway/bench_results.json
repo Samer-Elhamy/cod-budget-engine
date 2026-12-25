@@ -1,14 +1,37 @@
 {
-  "cold": {
-    "cost_usd": 1.2e-06,
-    "tokens": 101,
-    "cached": false
+  "provider": "fake/replay (GATEWAY_FAKE_ONLY)",
+  "primary": {
+    "scenario": "s_mode_diagnosis_prompt_set",
+    "n_prompts": 5,
+    "cold": {
+      "cost_usd": 2.41e-05,
+      "tokens": 2720,
+      "llm_calls": 10
+    },
+    "warm": {
+      "cost_usd": 0.0,
+      "tokens": 0,
+      "tokens_cached": 0,
+      "llm_calls": 10,
+      "all_steps_cached": true
+    },
+    "savings_pct_cost": 100.0,
+    "representative": true
   },
-  "warm": {
-    "cost_usd": 0.0,
-    "tokens": 0,
-    "cached": true
-  },
-  "savings_pct_cost": 100.0,
-  "warm_cache_hit": true
+  "single_call_reference": {
+    "cold": {
+      "cost_usd": 0.0004667,
+      "tokens": 101,
+      "cached": false
+    },
+    "warm": {
+      "cost_usd": 0.0,
+      "tokens": 0,
+      "cached": true
+    },
+    "savings_pct_cost": 100.0,
+    "warm_cache_hit": true,
+    "representative": false,
+    "note": "Single raw completion; primary benchmark uses full s-mode team below."
+  }
 }

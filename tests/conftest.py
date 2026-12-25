@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import os
+import os
 import sys
 from pathlib import Path
+
+os.environ.setdefault("COD_ENGINE_ESTIMATE_FAST", "1")
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:

@@ -98,7 +98,15 @@ def guard_check(text: str) -> dict[str, Any]:
     if ok:
         from agents.guard import check  # type: ignore[import-untyped]
 
-        return check(text)
+        result = check(text)
+        # agents.guard.check returns {safe, score, reasons}; the API contract
+        # (backend routes) consumes allowed / reason_ar. Expose both shapes.
+        allowed = bool(result.get("safe", False))
+        return {
+            **result,
+            "allowed": allowed,
+            "reason_ar": "فحص الأسئلة اجتاز" if allowed else "محتوى محظور: " + "; ".join(result.get("reasons") or []),
+        }
     lowered = text.lower()
     blocked = any(
         phrase in lowered

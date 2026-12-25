@@ -4,7 +4,7 @@ import { api, type AdminFlags } from "@/api"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Label } from "@/components/ui/label"
+import { FormGroup } from "@/components/cod/FormGroup"
 import {
   Select,
   SelectContent,
@@ -88,7 +88,7 @@ function SystemPage() {
             <CardTitle>أعلام الأدمن</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 max-w-md">
-            <motionlessField label="ENGINE">
+            <FormGroup label="ENGINE">
               <Select
                 value={current.ENGINE}
                 onValueChange={(v) =>
@@ -106,8 +106,8 @@ function SystemPage() {
                   <SelectItem value="milp">MILP</SelectItem>
                 </SelectContent>
               </Select>
-            </motionlessField>
-            <motionlessField label="TEAM">
+            </FormGroup>
+            <FormGroup label="TEAM">
               <Select
                 value={current.TEAM}
                 onValueChange={(v) =>
@@ -123,26 +123,11 @@ function SystemPage() {
                   <SelectItem value="s_plus">S+</SelectItem>
                 </SelectContent>
               </Select>
-            </motionlessField>
+            </FormGroup>
             <Button onClick={() => save.mutate(current)}>حفظ</Button>
           </CardContent>
         </Card>
       )}
-    </div>
-  )
-}
-
-function motionlessField({
-  label,
-  children,
-}: {
-  label: string
-  children: React.ReactNode
-}) {
-  return (
-    <div className="space-y-2">
-      <Label>{label}</Label>
-      {children}
     </div>
   )
 }

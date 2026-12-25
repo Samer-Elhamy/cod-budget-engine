@@ -35,25 +35,13 @@ declare module "@tanstack/react-router" {
   }
 }
 
-async function boot() {
-  if (import.meta.env.VITE_MOCK === "1") {
-    const { worker } = await import("./mocks/browser")
-    await worker.start({
-      onUnhandledRequest: "bypass",
-      serviceWorker: { url: "/mockServiceWorker.js" },
-    })
-  }
-
-  ReactDOM.createRoot(document.getElementById("root")!).render(
-    <StrictMode>
-      <ThemeProvider defaultTheme="light" storageKey="cod-ui-theme">
-        <QueryClientProvider client={queryClient}>
-          <RouterProvider router={router} />
-          <Toaster richColors closeButton dir="rtl" />
-        </QueryClientProvider>
-      </ThemeProvider>
-    </StrictMode>,
-  )
-}
-
-boot()
+ReactDOM.createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <ThemeProvider defaultTheme="light" storageKey="cod-ui-theme">
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+        <Toaster richColors closeButton dir="rtl" />
+      </QueryClientProvider>
+    </ThemeProvider>
+  </StrictMode>,
+)

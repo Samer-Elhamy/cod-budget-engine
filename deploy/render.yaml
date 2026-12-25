@@ -5,42 +5,73 @@ services:
     dockerfilePath: deploy/backend.Dockerfile
     dockerContext: .
     plan: starter
+    # Health route: FastAPI mounts api_router at /api/v1 and health.py serves /health
     healthCheckPath: /api/v1/health
     envVars:
+      # Render gives postgres://...; backend/app/core/config.py normalizes it
+      # to postgresql+psycopg:// automatically.
       - key: DATABASE_URL
         fromDatabase:
           name: cod-budget-db
           property: connectionString
-      - key: REDIS_URL
+      - key: CELERY_BROKER_URL
         fromService:
           name: cod-budget-redis
           type: redis
           property: connectionString
+      - key: CELERY_RESULT_BACKEND
+        fromService:
+          name: cod-budget-redis
+          type: redis
+          property: connectionString
+      - key: CELERY_TASK_ALWAYS_EAGER
+        value: "0"
       - key: SECRET_KEY
         generateValue: true
-      - key: CORS_ORIGINS
+      # 32+ char Fernet passphrase used to encrypt connector credentials
+      - key: CONNECTOR_CREDENTIALS_KEY
+        sync: false
+      # Public origin of the frontend (Netlify site URL) for CORS
+      - key: FRONTEND_HOST
+        sync: false
+      - key: ENVIRONMENT
+        value: production
+      - key: FIRST_SUPERUSER_EMAIL
+        sync: false
+      - key: FIRST_SUPERUSER_PASSWORD
         sync: false
 
   - type: worker
     name: cod-budget-worker
     runtime: docker
     dockerfilePath: deploy/backend.Dockerfile
-    dockerCommand: celery -A backend.app.worker worker -l info
+    dockerContext: .
+    # Celery app module is backend/app/celery_app.py
+    dockerCommand: celery -A backend.app.celery_app worker -l info
     envVars:
       - key: DATABASE_URL
         fromDatabase:
           name: cod-budget-db
           property: connectionString
-      - key: REDIS_URL
+      - key: CELERY_BROKER_URL
         fromService:
           name: cod-budget-redis
           type: redis
           property: connectionString
+      - key: CELERY_RESULT_BACKEND
+        fromService:
+          name: cod-budget-redis
+          type: redis
+          property: connectionString
+      - key: CELERY_TASK_ALWAYS_EAGER
+        value: "0"
       - key: SECRET_KEY
         fromService:
           name: cod-budget-api
           type: web
           envVarKey: SECRET_KEY
+      - key: CONNECTOR_CREDENTIALS_KEY
+        sync: false
 
 databases:
   - name: cod-budget-db

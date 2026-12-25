@@ -1,6 +1,11 @@
-import { defineConfig, devices } from "@playwright/test"
+import { createRequire } from "node:module"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
+
+const require = createRequire(
+  path.join(path.dirname(fileURLToPath(import.meta.url)), "../../frontend/package.json"),
+)
+const { defineConfig, devices } = require("@playwright/test") as typeof import("@playwright/test")
 
 const root = path.dirname(fileURLToPath(import.meta.url))
 const frontendDir = path.join(root, "../../frontend")

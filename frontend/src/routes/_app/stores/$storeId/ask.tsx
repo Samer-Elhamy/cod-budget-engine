@@ -4,7 +4,7 @@ import { useState } from "react"
 import { api, type AskResponse } from "@/api"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { Label } from "@/components/ui/label"
+import { FormGroup } from "@/components/cod/FormGroup"
 import { Textarea } from "@/components/ui/textarea"
 import {
   Select,
@@ -34,7 +34,7 @@ function AskPage() {
       <h1 className="text-2xl font-bold">اسأل الفريق</h1>
       <Card>
         <CardContent className="pt-6 space-y-4">
-          <motionlessField label="نوع الطلب">
+          <FormGroup label="نوع الطلب">
             <Select
               value={kind}
               onValueChange={(v) => setKind(v as "diagnosis" | "creative")}
@@ -47,10 +47,10 @@ function AskPage() {
                 <SelectItem value="creative">إبداع</SelectItem>
               </SelectContent>
             </Select>
-          </motionlessField>
-          <motionlessField label="سؤالك">
+          </FormGroup>
+          <FormGroup label="سؤالك">
             <Textarea value={question} onChange={(e) => setQuestion(e.target.value)} rows={4} />
-          </motionlessField>
+          </FormGroup>
           <Button onClick={() => mutation.mutate()} disabled={mutation.isPending}>
             إرسال
           </Button>
@@ -105,21 +105,6 @@ function AskPage() {
           </Card>
         </>
       )}
-    </div>
-  )
-}
-
-function motionlessField({
-  label,
-  children,
-}: {
-  label: string
-  children: React.ReactNode
-}) {
-  return (
-    <div className="space-y-2">
-      <Label>{label}</Label>
-      {children}
     </div>
   )
 }

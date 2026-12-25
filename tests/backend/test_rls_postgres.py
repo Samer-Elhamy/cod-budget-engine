@@ -9,13 +9,16 @@ import pytest
 def test_rls_policies_applied_on_postgres() -> None:
     url = os.environ.get("DATABASE_URL", "")
     if not url.startswith("postgresql"):
-        pytest.skip("DATABASE_URL postgres غير متاح محليًا")
+        pytest.skip(
+            "skipped: Postgres RLS test requires DATABASE_URL starting with postgresql:// "
+            "(local default is sqlite:///./app.db)"
+        )
     from sqlalchemy import create_engine, inspect, text
 
     engine = create_engine(url)
     insp = inspect(engine)
     if "store" not in insp.get_table_names():
-        pytest.skip("schema not migrated")
+        pytest.skip("skipped: Postgres schema missing — run `alembic upgrade head` against DATABASE_URL first")
     with engine.connect() as conn:
         r = conn.execute(
             text(

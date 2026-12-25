@@ -346,14 +346,8 @@ def run_simulation(
         active_ids = list(active_ids) + list(config.sealed_cause_ids)
     active_causes = [all_causes[cid] for cid in active_ids if cid in all_causes]
 
-    coverage = float(layout["attribution"]["coverage"])
-    for cause in active_causes:
-        sp = cause.get("sim_params") or {}
-        if "coverage_mult" in sp:
-            coverage *= float(sp["coverage_mult"])
     layout = dict(layout)
     layout["attribution"] = dict(layout["attribution"])
-    layout["attribution"]["coverage"] = min(max(coverage, 0.0), 1.0)
 
     base_date = date(2025, 1, 6)
     products_rt: dict[str, ProductRuntime] = {}
@@ -374,7 +368,9 @@ def run_simulation(
     decisions: list[dict[str, Any]] = []
 
     for w in range(weeks):
-        state_snapshot = build_state_snapshot(layout, history, runtime, w, base_date)
+        state_snapshot = build_state_snapshot(
+            layout, history, runtime, w, base_date, active_causes=active_causes
+        )
         decision = policy_fn(state_snapshot, w)
         decisions.append(decision)
 
@@ -410,12 +406,31 @@ def run_simulation(
     }
 
 
+def effective_attribution_coverage(
+    base_coverage: float, active_causes: list[dict[str, Any]], week_idx: int
+) -> float:
+    cov = float(base_coverage)
+    for cause in active_causes:
+        sp = cause.get("sim_params") or {}
+        if "coverage_mult" not in sp:
+            continue
+        start = int(sp.get("start_week", 0))
+        end = sp.get("end_week")
+        if week_idx < start:
+            continue
+        if end is not None and week_idx > int(end):
+            continue
+        cov *= float(sp["coverage_mult"])
+    return min(max(cov, 0.0), 1.0)
+
+
 def build_state_snapshot(
     layout: dict[str, Any],
     history: list[dict[str, Any]],
     runtime: SimState,
     week_idx: int,
     base_date: date,
+    active_causes: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     spend_last: dict[str, float] = defaultdict(float)
     for row in history:
@@ -436,6 +451,14 @@ def build_state_snapshot(
         pr = runtime.products[p["id"]]
         products.append({**p, "sizes": dict(pr.inventory)})
 
+    base_cov = float(layout["attribution"].get("coverage", 1.0))
+    if active_causes is not None:
+        cov = effective_attribution_coverage(base_cov, active_causes, week_idx)
+    else:
+        cov = base_cov
+    attribution = dict(layout["attribution"])
+    attribution["coverage"] = cov
+
     return {
         "store_id": layout["store_id"],
         "week_start": _week_start(base_date, week_idx),
@@ -445,5 +468,5 @@ def build_state_snapshot(
         "ad_sets": ad_sets,
         "products": products,
         "history": list(history),
-        "attribution": layout["attribution"],
+        "attribution": attribution,
     }

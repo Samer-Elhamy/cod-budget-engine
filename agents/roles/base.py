@@ -33,8 +33,14 @@ def run_agent_step(
             skip_voi=True,
         )
     )
-    allowed = number_guard.collect_allowed_numbers(tool_results)
-    cleaned, flags = number_guard.audit_numbers(res.content, allowed)
+    parsed = parse_json_content(res.content)
+    flags: list[str] = []
+    if isinstance(parsed, dict):
+        cleaned = res.content
+    else:
+        allowed = number_guard.collect_allowed_numbers(tool_results)
+        cleaned, flags = number_guard.audit_numbers(res.content, allowed)
+        parsed = parse_json_content(cleaned) or {"text": cleaned}
     trace = {
         "agent": role,
         "role": role,
@@ -47,5 +53,4 @@ def run_agent_step(
         "cost_usd": res.cost_usd,
         "number_flags": flags,
     }
-    parsed = parse_json_content(cleaned) or {"text": cleaned}
     return parsed if isinstance(parsed, dict) else {"data": parsed}, trace

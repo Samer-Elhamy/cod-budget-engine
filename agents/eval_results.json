@@ -1,0 +1,143 @@
+{
+  "provider": "fake/replay (GATEWAY_FAKE_ONLY)",
+  "known_catalog_ids": [
+    "creative_fatigue",
+    "courier_delay_refusal",
+    "competitor_discount",
+    "size_stockout_pressure",
+    "tracking_break",
+    "price_change"
+  ],
+  "known_cause_diagnosis_accuracy": {
+    "layer": "d0_rules_mapped_to_sim_known_ids",
+    "n_fixtures": 5,
+    "accuracy": 1.0,
+    "note": "Maps D0 cause_id to sim known ids via _D0_TO_KNOWN; not LLM sim-id literal match."
+  },
+  "d0_rule_eval": {
+    "aggregate": {
+      "n": 5,
+      "top1_accuracy": 1.0
+    },
+    "known_cause_aggregate": {
+      "n": 5,
+      "top1_accuracy": 1.0
+    },
+    "per_fixture": [
+      {
+        "fixture": "courier_delay_refusal",
+        "related_known_cause_id": "courier_delay_refusal",
+        "pred_top1": "reject_rate_up",
+        "expected_top1_d0": "reject_rate_up",
+        "hit_top1_d0": true,
+        "hit_known_cause": true
+      },
+      {
+        "fixture": "creative_fatigue_roas",
+        "related_known_cause_id": "creative_fatigue",
+        "pred_top1": "profit_drop",
+        "expected_top1_d0": "profit_drop",
+        "hit_top1_d0": true,
+        "hit_known_cause": true
+      },
+      {
+        "fixture": "size_stockout_pressure",
+        "related_known_cause_id": "size_stockout_pressure",
+        "pred_top1": "profit_drop",
+        "expected_top1_d0": "profit_drop",
+        "hit_top1_d0": true,
+        "hit_known_cause": true
+      },
+      {
+        "fixture": "competitor_discount",
+        "related_known_cause_id": "competitor_discount",
+        "pred_top1": "low_roas",
+        "expected_top1_d0": "low_roas",
+        "hit_top1_d0": true,
+        "hit_known_cause": true
+      },
+      {
+        "fixture": "cash_pressure",
+        "related_known_cause_id": "price_change",
+        "pred_top1": "cash_pressure",
+        "expected_top1_d0": "cash_pressure",
+        "hit_top1_d0": true,
+        "hit_known_cause": true
+      }
+    ]
+  },
+  "s_team_eval": {
+    "aggregate": {
+      "n": 5,
+      "top1_accuracy": 0.6
+    },
+    "per_fixture": [
+      {
+        "fixture": "courier_delay_refusal",
+        "related_known_cause_id": "courier_delay_refusal",
+        "pred_ids": [
+          "reject_rate_up",
+          "stock_out"
+        ],
+        "hit_known_recall": true,
+        "cost_usd": 2.4100000000000003e-05
+      },
+      {
+        "fixture": "creative_fatigue_roas",
+        "related_known_cause_id": "creative_fatigue",
+        "pred_ids": [
+          "reject_rate_up",
+          "stock_out"
+        ],
+        "hit_known_recall": true,
+        "cost_usd": 0.0
+      },
+      {
+        "fixture": "size_stockout_pressure",
+        "related_known_cause_id": "size_stockout_pressure",
+        "pred_ids": [
+          "reject_rate_up",
+          "stock_out"
+        ],
+        "hit_known_recall": true,
+        "cost_usd": 0.0
+      },
+      {
+        "fixture": "competitor_discount",
+        "related_known_cause_id": "competitor_discount",
+        "pred_ids": [
+          "reject_rate_up",
+          "stock_out"
+        ],
+        "hit_known_recall": false,
+        "cost_usd": 0.0
+      },
+      {
+        "fixture": "cash_pressure",
+        "related_known_cause_id": "price_change",
+        "pred_ids": [
+          "reject_rate_up",
+          "stock_out"
+        ],
+        "hit_known_recall": false,
+        "cost_usd": 0.0
+      }
+    ],
+    "note": "Fake provider emits rule-style cause_ids; recall uses S_TO_KNOWN map — not full sim-id alignment."
+  },
+  "known_causes_literal_id_score": {
+    "note": "Direct sim-id match; D0 emits rule ids so expect low unless team mode.",
+    "score": {
+      "precision": 0.0,
+      "recall": 0.0,
+      "hit_top1": false
+    }
+  },
+  "prompts_frozen": true,
+  "prompt_drift_errors": [],
+  "sealed_causes": {
+    "status": "pending_supervisor_input",
+    "reason": "causes_sealed.json absent (gitignored); sealed set not opened.",
+    "score": null
+  }
+}

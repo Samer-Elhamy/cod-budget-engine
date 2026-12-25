@@ -21,9 +21,21 @@ export function StoreSwitcher() {
 
   const onChange = (id: string) => {
     setStoreId(id)
-    const match = pathname.match(/\/app\/stores\/[^/]+\/(\w+)/)
+    const match = pathname.match(/\/stores\/[^/]+\/(\w+)/)
     const tail = match?.[1] ?? "dashboard"
-    navigate({ to: `/app/stores/${id}/${tail}` })
+    const to =
+      tail === "upload"
+        ? "/stores/$storeId/upload"
+        : tail === "plan"
+          ? "/stores/$storeId/plan"
+          : tail === "changelog"
+            ? "/stores/$storeId/changelog"
+            : tail === "ask"
+              ? "/stores/$storeId/ask"
+              : tail === "reports"
+                ? "/stores/$storeId/reports"
+                : "/stores/$storeId/dashboard"
+    navigate({ to, params: { storeId: id } })
   }
 
   return (

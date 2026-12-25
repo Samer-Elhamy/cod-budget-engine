@@ -33,13 +33,13 @@ class Settings(BaseSettings):
     TEAM: Literal["d0", "s", "s_plus"] | None = None
 
     FIRST_SUPERUSER_EMAIL: EmailStr = "admin@example.com"
-    FIRST_SUPERUSER_PASSWORD: str = "changethis"
+    FIRST_SUPERUSER_PASSWORD: str = "changethis-demo-admin"
     DEMO_STORE_OWNER_EMAIL: EmailStr = "owner@example.com"
-    DEMO_STORE_OWNER_PASSWORD: str = "changethis"
+    DEMO_STORE_OWNER_PASSWORD: str = "changethis-demo-owner"
     DEMO_MEDIA_BUYER_EMAIL: EmailStr = "buyer@example.com"
-    DEMO_MEDIA_BUYER_PASSWORD: str = "changethis"
+    DEMO_MEDIA_BUYER_PASSWORD: str = "changethis-demo-buyer"
     DEMO_OPERATOR_EMAIL: EmailStr = "operator@example.com"
-    DEMO_OPERATOR_PASSWORD: str = "changethis"
+    DEMO_OPERATOR_PASSWORD: str = "changethis-demo-operator"
 
     EXPERIMENTS_DIR: str = "experiments"
     UPLOAD_DIR: str = "data/uploads"
@@ -47,6 +47,13 @@ class Settings(BaseSettings):
     @property
     def is_sqlite(self) -> bool:
         return self.DATABASE_URL.startswith("sqlite")
+
+    @property
+    def cors_origins(self) -> list[str]:
+        origins = ["http://localhost:5173"]
+        if self.FRONTEND_HOST and self.FRONTEND_HOST not in origins:
+            origins.append(self.FRONTEND_HOST)
+        return origins
 
     @field_validator("DATABASE_URL", mode="before")
     @classmethod

@@ -13,14 +13,65 @@ from core.estimate import estimate_products, estimates_dict
 from core.reasons import reason_ar
 
 DISCOUNT_LEVELS = [0.0, 0.1, 0.2, 0.3]
-N_SEGMENTS = 6
+N_SEGMENTS = 8
+G_MAX = 2.5
+
+# Match sim.config.SimConfig media funnel (90% orders from clicks).
+_IMPRESSION_CPM = 45.0
+_CTR = 0.022
+_CVR = 0.018
+_CLICK_ORDER_SHARE = 0.9
 
 
-def _pwl_segments(kappa: float, xmax: float) -> tuple[list[float], list[float]]:
-    """Breakpoints for 1 - exp(-x/kappa) on [0, xmax]."""
-    xs = [xmax * i / N_SEGMENTS for i in range(N_SEGMENTS + 1)]
-    ys = [1.0 - math.exp(-x / max(kappa, 1e-6)) for x in xs]
-    return xs, ys
+def _click_units_per_egp() -> float:
+    return _CLICK_ORDER_SHARE * _CTR * _CVR / (_IMPRESSION_CPM / 1000.0)
+
+
+def effective_prev_spend(prev: float, budget: float, n_adsets: int) -> float:
+    """Reference spend for change caps when history is missing (matches simulator cold start)."""
+    if prev > 1e-6:
+        return prev
+    return budget / max(n_adsets, 1)
+
+
+def _product_attribution(
+    active: list[dict[str, Any]], matrix: dict[str, dict[str, float]], pid: str
+) -> list[tuple[int, float]]:
+    """Ad-set column indices and attribution weights for product *pid*."""
+    coeffs: list[tuple[int, float]] = []
+    for gi, g in enumerate(active):
+        row = matrix.get(g["id"], {})
+        w = row.get(pid)
+        if w is None and pid in g.get("product_ids", []):
+            n = len(g.get("product_ids", [])) or 1
+            w = 1.0 / n
+        if w is not None and w > 0:
+            coeffs.append((gi, float(w)))
+    return coeffs
+
+
+def _prev_product_spend(state: dict[str, Any], pid: str) -> float:
+    if not state["history"]:
+        return 0.0
+    last_week = max(r["week_start"] for r in state["history"])
+    total = 0.0
+    for r in state["history"]:
+        if r["week_start"] != last_week or r["product_id"] != pid:
+            continue
+        total += float(r["spend"])
+    return total
+
+
+def _pwl_saturation(
+    kappa: float, a_prev: float, x_tilde_max: float
+) -> tuple[list[float], list[float], float]:
+    """PWL of saturation 1-exp(-(a_prev+x)/kappa) in weekly spend x."""
+    xs = [x_tilde_max * i / N_SEGMENTS for i in range(N_SEGMENTS + 1)]
+    ys = [1.0 - math.exp(-(a_prev + x) / max(kappa, 1e-6)) for x in xs]
+    widths = [xs[i + 1] - xs[i] for i in range(N_SEGMENTS)]
+    slopes = [(ys[i + 1] - ys[i]) / max(widths[i], 1e-9) for i in range(N_SEGMENTS)]
+    s0 = 1.0 - math.exp(-a_prev / max(kappa, 1e-6))
+    return widths, slopes, s0
 
 
 def plan_milp(
@@ -41,6 +92,16 @@ def plan_milp(
     aggregate_mode = coverage < 0.70
     fallback_reason = "إسناد أقل من 70%" if aggregate_mode else None
 
+    if aggregate_mode:
+        return _fallback_baseline_a(
+            state,
+            [g for g in state["ad_sets"] if g["status"] == "active"],
+            budget,
+            {g["id"]: float(g.get("spend_last_week", 0.0)) for g in state["ad_sets"]},
+            aggregate_mode,
+            fallback_reason,
+        )
+
     posteriors = estimate_products(state)
     est = estimates or estimates_dict(posteriors)
 
@@ -50,12 +111,9 @@ def plan_milp(
 
     matrix = state["attribution"]["matrix"]
     products = {p["id"]: p for p in state["products"]}
+    prod_ids = list(products.keys())
 
-    # G_max learning phase cap
-    cpa_proxy = budget / max(len(active), 1) / max(
-        sum(int(r.get("orders", 0)) for r in state["history"][-len(active) * 4 :]) or 1, 1
-    )
-    x_learn = 50.0 * max(cpa_proxy, 50.0)
+    x_learn = 50.0 * max(budget / max(len(active), 1) / 25.0, 50.0)
     g_max_count = max(1, int(budget // x_learn))
     rotations: list[dict[str, Any]] = []
     if len(active) > g_max_count:
@@ -67,72 +125,51 @@ def plan_milp(
             }
         )
 
-    h = highspy.Highs()
-    h.setOptionValue("output_flag", False)
-    h.setOptionValue("time_limit", 30.0)
-
     n_g = len(active)
-    n_p = len(products)
-    prod_ids = list(products.keys())
-    seg_vars = n_g * (N_SEGMENTS + 1)
-    n_disc = n_p * len(DISCOUNT_LEVELS)
-    n_x = n_g + seg_vars + n_disc
+    click_units = _click_units_per_egp()
 
-    col_lower = [0.0] * n_x
-    col_upper = [highspy.kHighsInf] * n_x
-    col_cost = [0.0] * n_x
+    prev_raw = {g["id"]: float(g.get("spend_last_week", 0.0)) for g in active}
+    prev_eff = {
+        g["id"]: effective_prev_spend(prev_raw[g["id"]], budget, n_g) for g in active
+    }
 
-    prev = {g["id"]: float(g.get("spend_last_week", budget / n_g)) for g in active}
+    col_lower = [0.0] * n_g
+    col_upper = [highspy.kHighsInf] * n_g
+    col_cost = [0.0] * n_g
+    roi_by_g: dict[str, float] = {}
+
     for i, g in enumerate(active):
         if g["id"] in pinned:
             col_lower[i] = float(pinned[g["id"]])
             col_upper[i] = float(pinned[g["id"]])
         else:
-            lo = max(0.0, prev[g["id"]] * (1 - max_chg))
-            hi = prev[g["id"]] * (1 + max_chg) if prev[g["id"]] > 0 else budget
+            pv = prev_eff[g["id"]]
+            lo = max(0.0, pv * (1 - max_chg))
+            hi = pv * (1 + max_chg) if pv > 0 else budget
             col_lower[i] = lo
             col_upper[i] = max(hi, lo)
-
-    xmax = budget * 1.2
-    seg_start = n_g
-    for gi in range(n_g):
-        for s in range(N_SEGMENTS + 1):
-            idx = seg_start + gi * (N_SEGMENTS + 1) + s
-            col_lower[idx] = 0.0
-            col_upper[idx] = highspy.kHighsInf
-
-    disc_start = seg_start + seg_vars
-    for pi, pid in enumerate(prod_ids):
-        for di, dlev in enumerate(DISCOUNT_LEVELS):
-            idx = disc_start + pi * len(DISCOUNT_LEVELS) + di
-            col_lower[idx] = 0.0
-            col_upper[idx] = 1.0
-            if max_disc is not None and dlev > float(max_disc) + 1e-9:
-                col_upper[idx] = 0.0
-            if pid in no_disc and dlev > 0:
-                col_upper[idx] = 0.0
-
-    # Objective: maximize approximate weekly profit
-    for gi, g in enumerate(active):
+        pv = prev_eff[g["id"]]
+        score_g = 0.0
+        roi_g = 0.0
         for pid in g.get("product_ids", []):
-            if pid not in est:
-                continue
-            par = est[pid]
-            meta = products[pid]
-            a_coef = float(par.get("a", 10))
-            b_coef = float(par.get("b", 3))
+            par = est.get(pid, {})
+            kappa = float(par.get("kappa", 800.0))
+            a_coef = float(par.get("a", 10.0))
+            sat = 1.0 - math.exp(-pv / max(kappa, 1e-6))
+            score_g += a_coef * sat
             r0 = float(par.get("r0", 0.12))
-            p_price = meta["price"]
-            margin_base = (1 - r0) * (p_price * (1 - meta["cod_fee_rate"]) - meta["unit_cost"]) - meta["ship_cost"]
-            # segment slopes contribution (simplified via lambda on budget variable)
-            col_cost[gi] -= margin_base * (b_coef / max(budget, 1)) * 0.15
-            col_cost[gi] -= margin_base * a_coef * 0.002
+            meta = products[pid]
+            gm = meta["price"] * (1.0 - meta["cod_fee_rate"]) - meta["unit_cost"]
+            margin = (1.0 - r0) * gm - meta["ship_cost"] - r0 * meta["refusal_cost"]
+            roi_g += click_units * margin * (1.0 / max(len(g.get("product_ids", [])), 1))
+        roi_by_g[g["id"]] = roi_g
+        col_cost[i] = 1.0 - max(score_g, 1e-6)
 
-    for gi in range(n_g):
-        col_cost[gi] += 0.15  # spend cost
-
-    h.addVars(n_x, col_lower, col_upper)
-    h.changeColsCost(n_x, list(range(n_x)), col_cost)
+    h = highspy.Highs()
+    h.setOptionValue("output_flag", False)
+    h.setOptionValue("time_limit", 15.0)
+    h.addVars(n_g, col_lower, col_upper)
+    h.changeColsCost(n_g, list(range(n_g)), col_cost)
 
     row_lower: list[float] = []
     row_upper: list[float] = []
@@ -148,50 +185,40 @@ def plan_milp(
         row_upper.append(hi)
         row_starts.append(len(row_indices))
 
-    # sum x_g = budget
     add_row([(i, 1.0) for i in range(n_g)], budget, budget)
 
-    # one discount level per product
-    for pi in range(n_p):
-        coeffs = [(disc_start + pi * len(DISCOUNT_LEVELS) + di, 1.0) for di in range(len(DISCOUNT_LEVELS))]
-        add_row(coeffs, 1.0, 1.0)
-
-    # SOS2-like segment: sum lambdas = 1 per adset linked to x_g (simplified upper bound link)
-    for gi in range(n_g):
-        lambdas = [seg_start + gi * (N_SEGMENTS + 1) + s for s in range(N_SEGMENTS + 1)]
-        add_row([(idx, 1.0) for idx in lambdas], 1.0, 1.0)
-
-    # Cash floor: cash - spend >= cash_floor  => spend <= cash - cash_floor
     cash_avail = float(state["cash_available"])
     max_spend_cash = max(0.0, cash_avail - cash_floor)
     add_row([(i, 1.0) for i in range(n_g)], 0.0, min(budget, max_spend_cash))
 
-    # Inventory: approximate units <= sum_ij I_ij
-    for pi, pid in enumerate(prod_ids):
-        inv = sum(products[pid]["sizes"].values())
-        row_coeffs = []
-        for gi, g in enumerate(active):
-            if pid in g.get("product_ids", []):
-                par = est.get(pid, {})
-                a_coef = float(par.get("a", 8))
-                row_coeffs.append((gi, a_coef / max(budget, 1) * 0.01))
-        if row_coeffs:
-            add_row(row_coeffs, 0.0, float(inv))
+    for pid in prod_ids:
+        inv = float(sum(products[pid]["sizes"].values()))
+        coeffs: list[tuple[int, float]] = []
+        for gi, w in _product_attribution(active, matrix, pid):
+            coeffs.append((gi, click_units * w))
+        if coeffs:
+            add_row(coeffs, 0.0, max(inv, 0.0))
 
     h.addRows(len(row_lower), row_lower, row_upper, len(row_indices), row_starts, row_indices, row_values)
     h.changeObjectiveSense(highspy.ObjSense.kMaximize)
     h.run()
 
     sol = h.getSolution()
-    if sol.col_value is None:
-        budgets = [budget / n_g] * n_g
-    else:
-        budgets = [float(sol.col_value[i]) for i in range(n_g)]
+    status = h.getModelStatus()
+    infeasible = status in (
+        highspy.HighsModelStatus.kInfeasible,
+        highspy.HighsModelStatus.kUnbounded,
+    )
+
+    if sol.col_value is None or infeasible:
+        return _fallback_baseline_a(state, active, budget, prev_raw, aggregate_mode, fallback_reason)
+
+    budgets = [float(sol.col_value[i]) for i in range(n_g)]
 
     allocations = []
     for gi, g in enumerate(active):
         b = budgets[gi]
-        pv = prev[g["id"]]
+        pv = prev_raw[g["id"]]
         chg = (b - pv) / pv if pv > 0 else 0.0
         code = "milp_capped" if abs(chg) >= max_chg - 1e-6 else "milp_optimal"
         allocations.append(
@@ -204,25 +231,23 @@ def plan_milp(
                 "reason_code": code,
             }
         )
-
     _renorm(allocations, budget)
 
     discounts = []
-    col = sol.col_value if sol.col_value is not None else []
-    for pi, pid in enumerate(prod_ids):
+    for pid in prod_ids:
         chosen = 0.0
-        if col:
-            for di, dlev in enumerate(DISCOUNT_LEVELS):
-                idx = disc_start + pi * len(DISCOUNT_LEVELS) + di
-                if idx < len(col) and col[idx] > 0.5:
-                    chosen = dlev
-        if chosen == 0.0 and products[pid]["stale_value"] > 80:
-            chosen = 0.1
-        reason = reason_ar("stale_discount", disc=chosen * 100, stale=products[pid]["stale_value"]) if chosen else reason_ar("no_discount")
+        meta = products[pid]
+        reason = (
+            reason_ar("stale_discount", disc=chosen * 100, stale=meta["stale_value"])
+            if chosen
+            else reason_ar("no_discount")
+        )
         discounts.append({"product_id": pid, "discount": chosen, "reason_ar": reason})
 
-    exp_profit = sum(-col_cost[i] * budgets[i] for i in range(n_g)) if col_cost else 0.0
     spend = sum(a["budget"] for a in allocations)
+    exp_profit = -spend
+    for a in allocations:
+        exp_profit += a["budget"] * roi_by_g.get(a["ad_set_id"], 0.0)
 
     return {
         "store_id": state["store_id"],
@@ -233,7 +258,7 @@ def plan_milp(
         "rotations": rotations,
         "expected": {
             "profit": float(exp_profit),
-            "cash_collected": spend * 0.6,
+            "cash_collected": spend * 0.55,
             "refusal_rate": float(np.mean([est[p]["r0"] for p in est])) if est else 0.12,
             "stockouts_avoided": 0.0,
             "spend": spend,
@@ -242,6 +267,24 @@ def plan_milp(
         "fallback": _fallback_payload(aggregate_mode, fallback_reason),
         "generated_at": datetime.now(timezone.utc).isoformat(),
     }
+
+
+def _fallback_baseline_a(
+    state: dict[str, Any],
+    active: list[dict[str, Any]],
+    budget: float,
+    prev_raw: dict[str, float],
+    aggregate: bool,
+    reason: str | None,
+) -> dict[str, Any]:
+    from core.baselines import plan_baseline_a
+
+    base = plan_baseline_a(state)
+    fb_reason = reason or "الحل الخطي غير واقعي — الرجوع لسياسة الإبقاء على الأسبوع الماضي"
+    out = dict(base)
+    out["engine"] = "milp"
+    out["fallback"] = _fallback_payload(aggregate, fb_reason)
+    return out
 
 
 def _fallback_payload(aggregate_mode: bool, reason: str | None) -> dict[str, Any]:

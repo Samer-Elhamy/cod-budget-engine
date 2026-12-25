@@ -31,7 +31,12 @@ def fake_completion(
             },
             ensure_ascii=False,
         )
-    elif isinstance(last, str) and ("cause" in last.lower() or "تشخيص" in last):
+    elif (
+        "cause" in blob_lower
+        or "تشخيص" in blob_lower
+        or "diagnostician" in blob_lower
+        or "causes_ranked" in blob_lower
+    ):
         text = json.dumps(
             {
                 "causes_ranked": [

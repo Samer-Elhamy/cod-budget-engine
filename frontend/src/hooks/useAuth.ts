@@ -25,7 +25,10 @@ const useAuth = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["currentUser"] })
-      navigate({ to: "/app" })
+      navigate({
+        to: "/stores/$storeId/dashboard",
+        params: { storeId: "store-cairo-1" },
+      })
     },
     onError: handleError.bind(showErrorToast),
   })

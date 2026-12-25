@@ -115,7 +115,7 @@ export function setPlan(p: WeeklyPlanDecision) {
   planState = p
 }
 
-export let recommendations: Recommendation[] = [
+let recommendationsState: Recommendation[] = [
   {
     id: "rec-1",
     store_id: "store-cairo-1",
@@ -135,6 +135,20 @@ export let recommendations: Recommendation[] = [
     created_at: "2025-12-22T10:01:00Z",
   },
 ]
+
+export function getRecommendations(): Recommendation[] {
+  return recommendationsState
+}
+
+export function setRecommendationStatus(
+  id: string,
+  status: Recommendation["status"],
+): Recommendation | undefined {
+  recommendationsState = recommendationsState.map((r) =>
+    r.id === id ? { ...r, status } : r,
+  )
+  return recommendationsState.find((r) => r.id === id)
+}
 
 export const DEMO_CHANGELOG: ChangelogEntry[] = [
   {

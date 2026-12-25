@@ -47,17 +47,27 @@ def _delivery_mature_rows(state: dict[str, Any], max_delivery_days: int = 7) -> 
 
 
 def _aggregate_product_weekly(state: dict[str, Any]) -> dict[str, list[tuple[float, float, int, int]]]:
-    """product_id -> list of (x_tilde, orders, delivered, refused)."""
-    matrix = state["attribution"]["matrix"]
-    agg: dict[str, list[tuple[float, float, int, int]]] = {}
+    """product_id -> weekly list of (total attributed spend, orders, delivered, refused)."""
+    from collections import defaultdict
+
+    # History ``spend`` is already at product×ad_set grain; sum to product-week.
+    bucket: dict[tuple[str, str], list[float]] = defaultdict(lambda: [0.0, 0.0, 0.0, 0.0])
     for r in state["history"]:
-        pid = r["product_id"]
-        g = r["ad_set_id"]
-        share = matrix.get(g, {}).get(pid, 1.0)
-        x_tilde = float(r["spend"]) * share
-        agg.setdefault(pid, []).append(
-            (x_tilde, float(r["orders"]), int(r["delivered"]), int(r["refused"]))
-        )
+        key = (r["week_start"], r["product_id"])
+        b = bucket[key]
+        b[0] += float(r["spend"])
+        b[1] += float(r["orders"])
+        b[2] += float(r["delivered"])
+        b[3] += float(r["refused"])
+
+    agg: dict[str, list[tuple[float, float, int, int]]] = defaultdict(list)
+    weeks_by_product: dict[str, list[str]] = defaultdict(list)
+    for (week, pid), vals in bucket.items():
+        weeks_by_product[pid].append(week)
+    for pid, weeks in weeks_by_product.items():
+        for week in sorted(set(weeks)):
+            v = bucket[(week, pid)]
+            agg[pid].append((v[0], v[1], int(v[2]), int(v[3])))
     return agg
 
 
@@ -127,7 +137,10 @@ def _estimate_scipy_map(
         a, b, log_kappa, r0, rho, log_kappa_r, eps = theta
         kappa = math.exp(log_kappa)
         kappa_r = math.exp(log_kappa_r)
-        pred_orders = b + a * (1.0 - np.exp(-xs / max(kappa, 1e-3)))
+        lam_guess = 0.55
+        adstock = xs + lam_guess * np.maximum(xs - np.roll(xs, 1), 0.0)
+        adstock[0] = xs[0]
+        pred_orders = b + a * (1.0 - np.exp(-adstock / max(kappa, 1e-3)))
         refuse_pred = r0 + rho * (1.0 - np.exp(-xs / max(kappa_r, 1e-3)))
         refuse_pred = np.clip(refuse_pred, 0.01, 0.95)
         ll = np.sum((orders - pred_orders) ** 2) + np.sum((refuse_obs - refuse_pred) ** 2) * 20

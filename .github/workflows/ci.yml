@@ -30,11 +30,13 @@ jobs:
       - name: Sync & test
         env:
           DATABASE_URL: postgresql+psycopg://cod:test@localhost:5432/cod_budget
-          REDIS_URL: redis://localhost:6379/0
+          CELERY_BROKER_URL: redis://localhost:6379/0
+          CELERY_RESULT_BACKEND: redis://localhost:6379/1
           SECRET_KEY: ci-secret-key
         run: |
-          uv sync --all-groups
-          uv run pytest tests tests/redteam -q --tb=short || uv run pytest tests -q --tb=short
+          uv sync
+          # tests/redteam is collected as part of tests/ — do not pass it twice
+          uv run pytest tests -q --tb=short
 
   frontend:
     runs-on: ubuntu-latest
@@ -49,7 +51,8 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      - run: npm run lint
+      # Read-only lint check (npm run lint uses --write and mutates files)
+      - run: npx biome check --no-errors-on-unmatched --files-ignore-unknown=true ./
       - run: npm run typecheck
       - run: npm run build
         env:

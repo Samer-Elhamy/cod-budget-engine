@@ -32,7 +32,7 @@ function ReportsPage() {
               dir="ltr"
             />
           </div>
-          <motionlessBtns>
+          <div className="flex gap-2">
             <Button asChild variant="outline">
               <a href={htmlUrl} target="_blank" rel="noreferrer">
                 عرض HTML
@@ -43,13 +43,9 @@ function ReportsPage() {
                 تنزيل PDF
               </a>
             </Button>
-          </motionlessBtns>
+          </div>
         </CardContent>
       </Card>
     </div>
   )
-}
-
-function motionlessBtns({ children }: { children: React.ReactNode }) {
-  return <div className="flex gap-2">{children}</div>
 }

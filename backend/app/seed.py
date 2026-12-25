@@ -85,7 +85,9 @@ def seed() -> None:
                     )
                 )
 
-        state = demo_store(seed=42, weeks=12)
+        from backend.app.services.state_builder import _contract_state
+
+        state = _contract_state(demo_store(seed=42, weeks=12))
         state["store_id"] = str(store.id)
         cache = session.get(StoreStateCache, store.id)
         if not cache:

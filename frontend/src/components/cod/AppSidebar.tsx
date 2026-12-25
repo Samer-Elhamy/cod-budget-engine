@@ -30,7 +30,7 @@ export default function CodAppSidebar() {
   const { storeId } = useStoreContext()
   const { user, logout } = useAuth()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
-  const base = `/app/stores/${storeId}`
+  const base = `/stores/${storeId}`
 
   const items = [
     { to: `${base}/dashboard`, label: "لوحة المتجر", icon: LayoutDashboard },
@@ -39,8 +39,8 @@ export default function CodAppSidebar() {
     { to: `${base}/changelog`, label: "سجل التغييرات", icon: FileBarChart },
     { to: `${base}/ask`, label: "اسأل الفريق", icon: MessageCircleQuestion },
     { to: `${base}/reports`, label: "التقرير الشهري", icon: BarChart3 },
-    { to: "/app/experiments", label: "التجارب", icon: Beaker },
-    { to: "/app/system", label: "حالة النظام", icon: Server },
+    { to: "/experiments", label: "التجارب", icon: Beaker },
+    { to: "/system", label: "حالة النظام", icon: Server },
   ]
 
   return (

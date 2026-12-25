@@ -27,7 +27,10 @@ export const Route = createFileRoute("/login")({
   component: Login,
   beforeLoad: async () => {
     if (isLoggedIn()) {
-      throw redirect({ to: "/app" })
+      throw redirect({
+        to: "/stores/$storeId/dashboard",
+        params: { storeId: "store-cairo-1" },
+      })
     }
   },
 })
