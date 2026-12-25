@@ -1,0 +1,27 @@
+name: Smoke E2E
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 6 * * *"
+
+jobs:
+  playwright:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install frontend
+        working-directory: frontend
+        run: npm ci
+      - name: Install Chromium
+        working-directory: frontend
+        run: npx playwright install chromium --with-deps
+      - name: Run smoke
+        env:
+          BASE_URL: ${{ vars.PRODUCTION_URL }}
+        run: npx playwright test -c tests/e2e/playwright.config.ts

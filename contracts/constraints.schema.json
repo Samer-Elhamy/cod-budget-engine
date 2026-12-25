@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cod-budget-engine.local/contracts/constraints.schema.json",
+  "title": "PlanningConstraints",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "max_change_pct": {
+      "type": "number",
+      "minimum": 0.2,
+      "maximum": 0.3,
+      "default": 0.25
+    },
+    "min_budget_per_adset": { "type": "number", "minimum": 0 },
+    "max_budget_per_adset": { "type": "number", "minimum": 0 },
+    "cash_floor": { "type": "number" },
+    "excluded_ad_sets": {
+      "type": "array",
+      "items": { "type": "string" },
+      "uniqueItems": true
+    },
+    "pinned": {
+      "type": "object",
+      "additionalProperties": { "type": "number", "minimum": 0 }
+    },
+    "max_discount": {
+      "type": "number",
+      "enum": [0, 0.1, 0.2, 0.3]
+    },
+    "no_discount_products": {
+      "type": "array",
+      "items": { "type": "string" },
+      "uniqueItems": true
+    }
+  }
+}

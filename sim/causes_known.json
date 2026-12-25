@@ -1,0 +1,71 @@
+[
+  {
+    "id": "creative_fatigue",
+    "family": "creative",
+    "description": "إرهاق الكريتيف يخفض معدل التحويل",
+    "sealed": false,
+    "sim_params": {
+      "a_mult": 0.72,
+      "start_week": 6,
+      "end_week": 10
+    }
+  },
+  {
+    "id": "courier_delay_refusal",
+    "family": "logistics",
+    "description": "تأخير الشحن يرفع الرفض",
+    "sealed": false,
+    "sim_params": {
+      "refusal_add": 0.06,
+      "start_week": 4,
+      "end_week": 8
+    }
+  },
+  {
+    "id": "competitor_discount",
+    "family": "market",
+    "description": "خصم منافس على نفس الفئة",
+    "sealed": false,
+    "sim_params": {
+      "product_id": "p2",
+      "a_mult": 0.8,
+      "start_week": 5,
+      "end_week": 9
+    }
+  },
+  {
+    "id": "size_stockout_pressure",
+    "family": "inventory",
+    "description": "نقص مقاسات أساسية",
+    "sealed": false,
+    "sim_params": {
+      "product_id": "p1",
+      "b_mult": 0.85,
+      "start_week": 7,
+      "end_week": 11
+    }
+  },
+  {
+    "id": "tracking_break",
+    "family": "measurement",
+    "description": "انقطاع تتبع يخفض الإسناد",
+    "sealed": false,
+    "sim_params": {
+      "coverage_mult": 0.55,
+      "start_week": 3,
+      "end_week": 5
+    }
+  },
+  {
+    "id": "price_change",
+    "family": "pricing",
+    "description": "تغيير سعر مفاجئ",
+    "sealed": false,
+    "sim_params": {
+      "product_id": "p4",
+      "price_delta": 40.0,
+      "start_week": 8,
+      "end_week": 12
+    }
+  }
+]

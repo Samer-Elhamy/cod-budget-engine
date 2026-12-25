@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cod-budget-engine.local/contracts/causes.schema.json",
+  "title": "CauseList",
+  "type": "array",
+  "items": { "$ref": "#/$defs/cause" },
+  "$defs": {
+    "cause": {
+      "type": "object",
+      "required": ["id", "family", "description", "sealed", "sim_params"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "family": { "type": "string" },
+        "description": { "type": "string" },
+        "sealed": { "type": "boolean" },
+        "sim_params": { "type": "object" }
+      }
+    }
+  }
+}

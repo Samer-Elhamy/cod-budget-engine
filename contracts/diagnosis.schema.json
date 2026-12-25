@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cod-budget-engine.local/contracts/diagnosis.schema.json",
+  "title": "DiagnosisResult",
+  "type": "object",
+  "required": [
+    "question",
+    "causes_ranked",
+    "recommendation_ar",
+    "numbers_from_code",
+    "agent_trace",
+    "tokens",
+    "cost_usd",
+    "mode"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "question": { "type": "string" },
+    "causes_ranked": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/cause_rank" }
+    },
+    "recommendation_ar": { "type": "string" },
+    "numbers_from_code": { "type": "object" },
+    "agent_trace": {
+      "type": "array",
+      "items": { "type": "object" }
+    },
+    "tokens": { "$ref": "#/$defs/tokens" },
+    "cost_usd": { "type": "number", "minimum": 0 },
+    "mode": { "type": "string", "enum": ["d0", "s", "s_plus"] },
+    "replay_id": { "type": "string" }
+  },
+  "$defs": {
+    "cause_rank": {
+      "type": "object",
+      "required": ["cause_id", "prob", "evidence_ar"],
+      "additionalProperties": false,
+      "properties": {
+        "cause_id": { "type": "string" },
+        "prob": { "type": "number", "minimum": 0, "maximum": 1 },
+        "evidence_ar": { "type": "string" }
+      }
+    },
+    "tokens": {
+      "type": "object",
+      "required": ["in", "out", "cached"],
+      "additionalProperties": false,
+      "properties": {
+        "in": { "type": "integer", "minimum": 0 },
+        "out": { "type": "integer", "minimum": 0 },
+        "cached": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

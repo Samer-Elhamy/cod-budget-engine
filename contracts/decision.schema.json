@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cod-budget-engine.local/contracts/decision.schema.json",
+  "title": "WeeklyDecision",
+  "type": "object",
+  "required": [
+    "store_id",
+    "week_start",
+    "engine",
+    "allocations",
+    "discounts",
+    "rotations",
+    "expected",
+    "validator",
+    "fallback",
+    "generated_at"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "store_id": { "type": "string" },
+    "week_start": { "type": "string", "format": "date" },
+    "engine": { "type": "string", "enum": ["a", "a2", "milp"] },
+    "allocations": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/allocation" }
+    },
+    "discounts": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/discount" }
+    },
+    "rotations": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/rotation" }
+    },
+    "expected": { "$ref": "#/$defs/expected" },
+    "validator": { "$ref": "#/$defs/validator" },
+    "fallback": { "$ref": "#/$defs/fallback" },
+    "generated_at": { "type": "string", "format": "date-time" }
+  },
+  "$defs": {
+    "allocation": {
+      "type": "object",
+      "required": [
+        "ad_set_id",
+        "budget",
+        "prev_budget",
+        "change_pct",
+        "reason_ar",
+        "reason_code"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "ad_set_id": { "type": "string" },
+        "budget": { "type": "number", "minimum": 0 },
+        "prev_budget": { "type": "number", "minimum": 0 },
+        "change_pct": { "type": "number" },
+        "reason_ar": { "type": "string", "minLength": 1 },
+        "reason_code": { "type": "string" }
+      }
+    },
+    "discount": {
+      "type": "object",
+      "required": ["product_id", "discount", "reason_ar"],
+      "additionalProperties": false,
+      "properties": {
+        "product_id": { "type": "string" },
+        "discount": { "type": "number", "enum": [0, 0.1, 0.2, 0.3] },
+        "reason_ar": { "type": "string" }
+      }
+    },
+    "rotation": {
+      "type": "object",
+      "required": ["ad_set_id", "product_ids", "reason_ar"],
+      "additionalProperties": false,
+      "properties": {
+        "ad_set_id": { "type": "string" },
+        "product_ids": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "reason_ar": { "type": "string" }
+      }
+    },
+    "expected": {
+      "type": "object",
+      "required": [
+        "profit",
+        "cash_collected",
+        "refusal_rate",
+        "stockouts_avoided",
+        "spend"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "profit": { "type": "number" },
+        "cash_collected": { "type": "number" },
+        "refusal_rate": { "type": "number", "minimum": 0, "maximum": 1 },
+        "stockouts_avoided": { "type": "number", "minimum": 0 },
+        "spend": { "type": "number", "minimum": 0 }
+      }
+    },
+    "validator": {
+      "type": "object",
+      "required": ["passed", "violations"],
+      "additionalProperties": false,
+      "properties": {
+        "passed": { "type": "boolean" },
+        "violations": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/violation" }
+        }
+      }
+    },
+    "violation": {
+      "type": "object",
+      "required": ["code", "message_ar"],
+      "additionalProperties": false,
+      "properties": {
+        "code": { "type": "string" },
+        "message_ar": { "type": "string" },
+        "ad_set_id": { "type": "string" }
+      }
+    },
+    "fallback": {
+      "type": "object",
+      "required": ["aggregate_mode"],
+      "additionalProperties": false,
+      "properties": {
+        "aggregate_mode": { "type": "boolean" },
+        "reason": { "type": "string" }
+      }
+    }
+  }
+}

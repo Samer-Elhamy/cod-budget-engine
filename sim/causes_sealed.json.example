@@ -1,0 +1,13 @@
+[
+  {
+    "id": "sealed_example_01",
+    "family": "hidden",
+    "description": "Placeholder — supervisor replaces before evaluation",
+    "sealed": true,
+    "sim_params": {
+      "a_mult": 0.9,
+      "start_week": 2,
+      "end_week": 6
+    }
+  }
+]

@@ -1,0 +1,351 @@
+{
+  "store_id": "demo_egy_cod",
+  "week_start": "2025-01-13",
+  "budget_weekly": 18000.0,
+  "cash_available": 51140.46,
+  "currency": "EGP",
+  "ad_sets": [
+    {
+      "id": "g1",
+      "name": "Prospecting - Tees",
+      "product_ids": [
+        "p1"
+      ],
+      "status": "active",
+      "spend_last_week": 5400.0
+    },
+    {
+      "id": "g2",
+      "name": "Prospecting - Hoodies",
+      "product_ids": [
+        "p2"
+      ],
+      "status": "active",
+      "spend_last_week": 3600.0
+    },
+    {
+      "id": "g3",
+      "name": "Catalog - Denim",
+      "product_ids": [
+        "p3"
+      ],
+      "status": "active",
+      "spend_last_week": 5400.0
+    },
+    {
+      "id": "g4",
+      "name": "Retarget - Dresses",
+      "product_ids": [
+        "p4"
+      ],
+      "status": "active",
+      "spend_last_week": 3600.0
+    },
+    {
+      "id": "g5",
+      "name": "Mixed - Essentials",
+      "product_ids": [
+        "p1",
+        "p3"
+      ],
+      "status": "active",
+      "spend_last_week": 0.0
+    }
+  ],
+  "products": [
+    {
+      "id": "p1",
+      "name": "تيشيرت قطن",
+      "category": "tops",
+      "price": 299.0,
+      "unit_cost": 95.0,
+      "ship_cost": 45.0,
+      "refusal_cost": 35.0,
+      "cod_fee_rate": 0.02,
+      "discount_options": [
+        0,
+        0.1,
+        0.2,
+        0.3
+      ],
+      "sizes": {
+        "S": 41,
+        "M": 53,
+        "L": 49,
+        "XL": 29
+      },
+      "core_sizes": [
+        "M",
+        "L"
+      ],
+      "size_weights": {
+        "S": 0.18,
+        "M": 0.32,
+        "L": 0.32,
+        "XL": 0.18
+      },
+      "stale_value": 70.0
+    },
+    {
+      "id": "p2",
+      "name": "هودي شتوي",
+      "category": "outerwear",
+      "price": 549.0,
+      "unit_cost": 210.0,
+      "ship_cost": 55.0,
+      "refusal_cost": 45.0,
+      "cod_fee_rate": 0.02,
+      "discount_options": [
+        0,
+        0.1,
+        0.2,
+        0.3
+      ],
+      "sizes": {
+        "S": 24,
+        "M": 40,
+        "L": 35,
+        "XL": 20
+      },
+      "core_sizes": [
+        "M",
+        "L"
+      ],
+      "size_weights": {
+        "S": 0.15,
+        "M": 0.35,
+        "L": 0.35,
+        "XL": 0.15
+      },
+      "stale_value": 150.0
+    },
+    {
+      "id": "p3",
+      "name": "بنطلون جينز",
+      "category": "bottoms",
+      "price": 399.0,
+      "unit_cost": 130.0,
+      "ship_cost": 50.0,
+      "refusal_cost": 40.0,
+      "cod_fee_rate": 0.02,
+      "discount_options": [
+        0,
+        0.1,
+        0.2,
+        0.3
+      ],
+      "sizes": {
+        "30": 18,
+        "32": 29,
+        "34": 38,
+        "36": 24
+      },
+      "core_sizes": [
+        "32",
+        "34"
+      ],
+      "size_weights": {
+        "30": 0.15,
+        "32": 0.35,
+        "34": 0.35,
+        "36": 0.15
+      },
+      "stale_value": 90.0
+    },
+    {
+      "id": "p4",
+      "name": "فستان صيفي",
+      "category": "dresses",
+      "price": 449.0,
+      "unit_cost": 155.0,
+      "ship_cost": 50.0,
+      "refusal_cost": 42.0,
+      "cod_fee_rate": 0.02,
+      "discount_options": [
+        0,
+        0.1,
+        0.2,
+        0.3
+      ],
+      "sizes": {
+        "S": 25,
+        "M": 39,
+        "L": 32
+      },
+      "core_sizes": [
+        "M"
+      ],
+      "size_weights": {
+        "S": 0.25,
+        "M": 0.45,
+        "L": 0.3
+      },
+      "stale_value": 110.0
+    }
+  ],
+  "history": [
+    {
+      "week_start": "2025-01-06",
+      "product_id": "p2",
+      "ad_set_id": "g2",
+      "spend": 3600.0,
+      "impressions": 79996,
+      "clicks": 1757,
+      "orders": 3,
+      "delivered": 2,
+      "refused": 1,
+      "returned": 0,
+      "revenue": 1098.0,
+      "size_sales": {
+        "XL": 1,
+        "L": 2
+      }
+    },
+    {
+      "week_start": "2025-01-06",
+      "product_id": "p1",
+      "ad_set_id": "g1",
+      "spend": 5400.0,
+      "impressions": 119994,
+      "clicks": 2639,
+      "orders": 8,
+      "delivered": 4,
+      "refused": 4,
+      "returned": 0,
+      "revenue": 1196.0,
+      "size_sales": {
+        "L": 1,
+        "M": 5,
+        "XL": 2
+      }
+    },
+    {
+      "week_start": "2025-01-06",
+      "product_id": "p3",
+      "ad_set_id": "g3",
+      "spend": 5400.0,
+      "impressions": 119994,
+      "clicks": 2639,
+      "orders": 9,
+      "delivered": 6,
+      "refused": 3,
+      "returned": 0,
+      "revenue": 2394.0,
+      "size_sales": {
+        "32": 5,
+        "36": 1,
+        "30": 2,
+        "34": 1
+      }
+    },
+    {
+      "week_start": "2025-01-06",
+      "product_id": "p4",
+      "ad_set_id": "g4",
+      "spend": 3600.0,
+      "impressions": 79996,
+      "clicks": 1757,
+      "orders": 5,
+      "delivered": 3,
+      "refused": 2,
+      "returned": 0,
+      "revenue": 1347.0,
+      "size_sales": {
+        "L": 2,
+        "M": 1,
+        "S": 2
+      }
+    },
+    {
+      "week_start": "2025-01-13",
+      "product_id": "p2",
+      "ad_set_id": "g2",
+      "spend": 3600.0,
+      "impressions": 79996,
+      "clicks": 1757,
+      "orders": 3,
+      "delivered": 2,
+      "refused": 1,
+      "returned": 0,
+      "revenue": 1098.0,
+      "size_sales": {
+        "XL": 1,
+        "S": 1,
+        "L": 1
+      }
+    },
+    {
+      "week_start": "2025-01-13",
+      "product_id": "p1",
+      "ad_set_id": "g1",
+      "spend": 5400.0,
+      "impressions": 119994,
+      "clicks": 2639,
+      "orders": 2,
+      "delivered": 2,
+      "refused": 0,
+      "returned": 0,
+      "revenue": 598.0,
+      "size_sales": {
+        "L": 2
+      }
+    },
+    {
+      "week_start": "2025-01-13",
+      "product_id": "p3",
+      "ad_set_id": "g3",
+      "spend": 5400.0,
+      "impressions": 119994,
+      "clicks": 2639,
+      "orders": 8,
+      "delivered": 5,
+      "refused": 3,
+      "returned": 1,
+      "revenue": 1995.0,
+      "size_sales": {
+        "34": 4,
+        "30": 1,
+        "32": 3
+      }
+    },
+    {
+      "week_start": "2025-01-13",
+      "product_id": "p4",
+      "ad_set_id": "g4",
+      "spend": 3600.0,
+      "impressions": 79996,
+      "clicks": 1757,
+      "orders": 4,
+      "delivered": 2,
+      "refused": 2,
+      "returned": 0,
+      "revenue": 898.0,
+      "size_sales": {
+        "L": 1,
+        "S": 1,
+        "M": 2
+      }
+    }
+  ],
+  "attribution": {
+    "matrix": {
+      "g1": {
+        "p1": 1.0
+      },
+      "g2": {
+        "p2": 1.0
+      },
+      "g3": {
+        "p3": 1.0
+      },
+      "g4": {
+        "p4": 1.0
+      },
+      "g5": {
+        "p1": 0.5,
+        "p3": 0.5
+      }
+    },
+    "coverage": 0.78
+  }
+}

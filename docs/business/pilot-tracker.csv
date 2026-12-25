@@ -1,0 +1,3 @@
+pilot_id,store,track,start_date,end_date,fee_model,fee_agreed_egp,spend_planned_egp,spend_actual_egp,changes_proposed,changes_approved,changes_rejected,engine_hours_setup,engine_hours_weekly,engine_hours_support,report_hours,total_hours,labor_cost_egp,variable_cost_egp,margin_egp,margin_pct,holdout_result,client_renewal_intent_written,renewal_decision,lessons,follow_up
+P-01,مثال: متجر أزياء القاهرة,managed,2027-01-05,2027-01-19,flat_14d,4000,60000,,,0,0,0,0,0,0,0,0,0,0,,no,written_pending,,,
+P-02,أعمد للعميل الثاني,managed,2027-01-19,2027-02-02,flat_14d,4000,60000,,,0,0,0,0,0,0,0,0,0,0,,no,written_pending,,,

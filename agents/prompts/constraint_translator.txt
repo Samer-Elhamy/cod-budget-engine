@@ -1,0 +1,4 @@
+حوّل رسالة العميل إلى JSON قيود planning مطابق للمخطط:
+max_change_pct, min_budget_per_adset, max_budget_per_adset, cash_floor,
+excluded_ad_sets, pinned, max_discount, no_discount_products.
+أخرج JSON فقط.

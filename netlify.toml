@@ -1,0 +1,25 @@
+[build]
+  base = "frontend"
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "24"
+  VITE_MOCK = "1"
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200
+
+[context.production.environment]
+  VITE_API_URL = "https://api.example.com"
+  VITE_MOCK = "0"
+
+[context.deploy-preview.environment]
+  VITE_API_URL = "https://api-staging.example.com"
+  VITE_MOCK = "1"
+
+[context.branch-deploy.environment]
+  VITE_API_URL = "https://api-staging.example.com"
+  VITE_MOCK = "1"

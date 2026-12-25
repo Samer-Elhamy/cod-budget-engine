@@ -1,0 +1,7 @@
+{
+  "content": "{\"causes_ranked\": [{\"cause_id\": \"reject_rate_up\", \"prob\": 0.55, \"evidence_ar\": \"ارتفاع معدل الرفض\"}, {\"cause_id\": \"stock_out\", \"prob\": 0.25, \"evidence_ar\": \"نفاد مقاسات\"}], \"recommendation_ar\": \"راجع توزيع الميزانية بعد بيانات الأسبوع المسجلة في المحرك.\"}",
+  "model": "fake/text-gen",
+  "tokens_in": 38,
+  "tokens_out": 63,
+  "tokens_cached": 101
+}

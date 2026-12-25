@@ -1,0 +1,29 @@
+section,key,value,unit,note
+inputs,egp_usd_rate,50,EGP/USD,سعر الصرف المرجعي — يُحدَّث شهريًا
+inputs,managed_fee_pct,0.08,ratio,نسبة أجر الخدمة المدارة من الصرف الشهري الفعلي
+inputs,managed_fee_floor_egp,6000,EGP/month,حد أدنى لأجر الخدمة المدارة
+inputs,managed_fee_cap_egp,40000,EGP/month,حد أقصى لأجر الخدمة المدارة
+inputs,tool_basic_price_egp,4900,EGP/month,خطة الأداة Basic
+inputs,tool_basic_spend_cap_egp,60000,EGP/month,سقف صرف إعلاني لخطة Basic
+inputs,tool_pro_price_egp,9900,EGP/month,خطة الأداة Pro
+inputs,tool_pro_spend_cap_egp,200000,EGP/month,سقف صرف إعلاني لخطة Pro
+inputs,tool_agency_price_egp,24900,EGP/month,خطة الأداة Agency
+inputs,tool_agency_spend_cap_egp,600000,EGP/month,سقف صرف إعلاني لخطة Agency
+inputs,tool_overage_pct,0.02,ratio,نسبة على الصرف فوق سقف الخطة
+inputs,avg_managed_monthly_spend_egp,120000,EGP/month,متوسط صرف إعلاني شهري لمتجر في الخدمة المدارة
+inputs,avg_tool_monthly_spend_egp,80000,EGP/month,متوسط صرف إعلاني شهري لعميل الأداة
+costs,creative_monthly_egp,1500,EGP/month,إنتاج كريتيف (5 قطع شهريًا) — الخدمة المدارة فقط
+costs,whatsapp_conversations_month,500,conversations/month,محادثات واتساب Business API شهريًا — الخدمة المدارة فقط
+costs,whatsapp_price_usd,0.09,USD/conversation,متوسط سعر المحادثة
+costs,llm_managed_usd,8,USD/month,توكنز لعميل الخدمة المدارة (فريق الوكلاء + تشخيص)
+costs,llm_tool_usd,3,USD/month,توكنز لعميل الأداة (توصيات فقط)
+costs,llm_naive_multiplier,3.5,ratio,تكلفة بدون بوابة التوفير = الفعلية × هذا المعامل (توفير ~71%)
+costs,support_hours_per_store,4,hours/month,ساعات دعم لكل متجر
+costs,support_rate_egp_hour,120,EGP/hour,تكلفة ساعة الدعم
+costs,hosting_alloc_per_store_egp,190,EGP/month,حصة المتجر من الاستضافة (1500 / 8 متاجر)
+fixed,hosting_monthly_egp,1500,EGP/month,استضافة backend + postgres + netlify
+fixed,tools_misc_monthly_egp,1000,EGP/month,أدوات واشتراكات ومصاريف تشغيل عامة
+fixed,founder_salary_egp,20000,EGP/month,تكلفة فرصة المؤسس (تُستثنى في الـ break-even النقدي)
+capacity,managed_stores_per_operator,8,stores/operator,طاقة الخدمة المدارة لكل مشغل
+capacity,tool_stores_per_operator,25,stores/operator,طاقة دعم الأداة لكل مشغل
+capacity,operators_count,1,operators,عدد المشغلين حاليًا

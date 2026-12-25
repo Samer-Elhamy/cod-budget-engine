@@ -1,0 +1,14 @@
+{
+  "cold": {
+    "cost_usd": 1.2e-06,
+    "tokens": 101,
+    "cached": false
+  },
+  "warm": {
+    "cost_usd": 0.0,
+    "tokens": 0,
+    "cached": true
+  },
+  "savings_pct_cost": 100.0,
+  "warm_cache_hit": true
+}

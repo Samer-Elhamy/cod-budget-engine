@@ -1,0 +1,70 @@
+{
+  "seeds": 40,
+  "weeks": 8,
+  "margin_M": 0.05,
+  "margin_abs_egp": 6525.39209525695,
+  "H1": {
+    "hypothesis": "B profit > A",
+    "mean_B": -133404.16908489398,
+    "mean_A": -128784.42765794233,
+    "bootstrap_ci_diff": {
+      "mean_diff": -4619.741426951638,
+      "ci_low": -5097.385231146289,
+      "ci_high": -4167.30655203292
+    },
+    "p_value_two_sided": 8.630512563862282e-22,
+    "supported": false
+  },
+  "H2": {
+    "hypothesis": "B profit > A2",
+    "mean_B": -133404.16908489398,
+    "mean_A2": -129334.9289725807,
+    "bootstrap_ci_diff": {
+      "mean_diff": -4069.240112313267,
+      "ci_low": -4508.105934940034,
+      "ci_high": -3616.5835757977225
+    },
+    "p_value_two_sided": 3.954468351184359e-20,
+    "supported": false
+  },
+  "H3": {
+    "hypothesis": "B non-inferior to A and A2 (M=0.05) and superior to at least one",
+    "non_inferiority_A": {
+      "mean_diff": -4619.741426951638,
+      "margin": 6525.39209525695,
+      "p_value": 3.3306690738754696e-16,
+      "non_inferior": true
+    },
+    "non_inferiority_A2": {
+      "mean_diff": -4069.240112313267,
+      "margin": 6525.39209525695,
+      "p_value": 0.0,
+      "non_inferior": true
+    },
+    "bretz": {
+      "rejected": {
+        "B_vs_A": false,
+        "B_vs_A2": false
+      },
+      "adjusted_alpha": {
+        "B_vs_A": 0.05,
+        "B_vs_A2": 0.05
+      }
+    },
+    "supported": false
+  },
+  "H4": {
+    "hypothesis": "factorial engine effects",
+    "engine_means": {
+      "a": -128784.42765794233,
+      "a2": -129334.9289725807,
+      "milp": -133404.16908489398
+    },
+    "factorial_supported": true
+  },
+  "H4_diagnosis": {
+    "note": "Sealed vs known diagnosis accuracy \u2014 pending agents slice",
+    "placeholder_accuracy_known": null,
+    "placeholder_accuracy_sealed": null
+  }
+}

@@ -1,0 +1,156 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cod-budget-engine.local/contracts/state.schema.json",
+  "title": "StoreWeekState",
+  "type": "object",
+  "required": [
+    "store_id",
+    "week_start",
+    "budget_weekly",
+    "cash_available",
+    "currency",
+    "ad_sets",
+    "products",
+    "history",
+    "attribution"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "store_id": { "type": "string", "minLength": 1 },
+    "week_start": { "type": "string", "format": "date" },
+    "budget_weekly": { "type": "number", "minimum": 0 },
+    "cash_available": { "type": "number" },
+    "currency": { "type": "string", "const": "EGP" },
+    "ad_sets": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/ad_set" }
+    },
+    "products": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/product" }
+    },
+    "history": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/history_row" }
+    },
+    "attribution": { "$ref": "#/$defs/attribution" }
+  },
+  "$defs": {
+    "ad_set": {
+      "type": "object",
+      "required": ["id", "name", "spend_last_week", "product_ids", "status"],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "spend_last_week": { "type": "number", "minimum": 0 },
+        "product_ids": {
+          "type": "array",
+          "items": { "type": "string" },
+          "uniqueItems": true
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "paused", "learning", "archived"]
+        }
+      }
+    },
+    "product": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "category",
+        "price",
+        "unit_cost",
+        "ship_cost",
+        "refusal_cost",
+        "cod_fee_rate",
+        "discount_options",
+        "sizes",
+        "core_sizes",
+        "size_weights",
+        "stale_value"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "category": { "type": "string" },
+        "price": { "type": "number", "exclusiveMinimum": 0 },
+        "unit_cost": { "type": "number", "minimum": 0 },
+        "ship_cost": { "type": "number", "minimum": 0 },
+        "refusal_cost": { "type": "number", "minimum": 0 },
+        "cod_fee_rate": { "type": "number", "minimum": 0, "maximum": 1 },
+        "discount_options": {
+          "type": "array",
+          "items": { "type": "number", "enum": [0, 0.1, 0.2, 0.3] },
+          "uniqueItems": true
+        },
+        "sizes": {
+          "type": "object",
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        },
+        "core_sizes": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "size_weights": {
+          "type": "object",
+          "additionalProperties": { "type": "number", "minimum": 0, "maximum": 1 }
+        },
+        "stale_value": { "type": "number", "minimum": 0 }
+      }
+    },
+    "history_row": {
+      "type": "object",
+      "required": [
+        "week_start",
+        "product_id",
+        "ad_set_id",
+        "spend",
+        "impressions",
+        "clicks",
+        "orders",
+        "delivered",
+        "refused",
+        "returned",
+        "revenue",
+        "size_sales"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "week_start": { "type": "string", "format": "date" },
+        "product_id": { "type": "string" },
+        "ad_set_id": { "type": "string" },
+        "spend": { "type": "number", "minimum": 0 },
+        "impressions": { "type": "integer", "minimum": 0 },
+        "clicks": { "type": "integer", "minimum": 0 },
+        "orders": { "type": "integer", "minimum": 0 },
+        "delivered": { "type": "integer", "minimum": 0 },
+        "refused": { "type": "integer", "minimum": 0 },
+        "returned": { "type": "integer", "minimum": 0 },
+        "revenue": { "type": "number", "minimum": 0 },
+        "size_sales": {
+          "type": "object",
+          "additionalProperties": { "type": "integer", "minimum": 0 }
+        }
+      }
+    },
+    "attribution": {
+      "type": "object",
+      "required": ["matrix", "coverage"],
+      "additionalProperties": false,
+      "properties": {
+        "matrix": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": { "type": "number", "minimum": 0, "maximum": 1 }
+          }
+        },
+        "coverage": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    }
+  }
+}
