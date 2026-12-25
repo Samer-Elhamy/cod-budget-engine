@@ -2,52 +2,52 @@
   "seeds": 40,
   "weeks": 8,
   "margin_M": 0.05,
-  "margin_abs_egp": 6445.59059532748,
+  "margin_abs_egp": 6451.929225295167,
   "H1": {
     "hypothesis": "B profit > A",
-    "mean_B": -129210.90278140447,
-    "mean_A": -128231.28520744033,
+    "mean_B": -128447.37364320699,
+    "mean_A": -129107.65545184538,
     "bootstrap_ci_diff": {
-      "mean_diff": -979.6175739641374,
-      "ci_low": -1349.3283282358755,
-      "ci_high": -623.4049358734807
+      "mean_diff": 660.2818086383843,
+      "ci_low": 299.6978251749485,
+      "ci_high": 1024.7804901788077
     },
-    "p_value_two_sided": 3.531940464263924e-06,
-    "supported": false
+    "p_value_two_sided": 0.0008968149842282696,
+    "supported": true
   },
   "H2": {
     "hypothesis": "B profit > A2",
-    "mean_B": -129210.90278140447,
-    "mean_A2": -129293.24773080391,
+    "mean_B": -128447.37364320699,
+    "mean_A2": -129560.72442265763,
     "bootstrap_ci_diff": {
-      "mean_diff": 82.34494939946163,
-      "ci_low": -315.9105875191198,
-      "ci_high": 499.5819754840821
+      "mean_diff": 1113.3507794506386,
+      "ci_low": 617.432601120905,
+      "ci_high": 1601.7786116564048
     },
-    "p_value_two_sided": 0.6972687959999823,
-    "supported": false
+    "p_value_two_sided": 0.00010263169150527957,
+    "supported": true
   },
   "H3": {
     "hypothesis": "B non-inferior to A and A2 (M=0.05) and superior to at least one",
     "non_inferiority_A": {
-      "mean_diff": -979.6175739641374,
-      "margin": 6445.59059532748,
+      "mean_diff": 660.2818086383843,
+      "margin": 6451.929225295167,
       "p_value": 0.0,
       "non_inferior": true
     },
     "non_inferiority_A2": {
-      "mean_diff": 82.34494939946163,
-      "margin": 6445.59059532748,
+      "mean_diff": 1113.3507794506386,
+      "margin": 6451.929225295167,
       "p_value": 0.0,
       "non_inferior": true
     },
     "bretz": {
       "rejected": {
-        "B_vs_A": false,
-        "B_vs_A2": false
+        "B_vs_A": true,
+        "B_vs_A2": true
       },
       "adjusted_alpha": {
-        "B_vs_A": 0.05,
+        "B_vs_A": 0.025,
         "B_vs_A2": 0.05
       }
     },
@@ -56,15 +56,24 @@
   "H4": {
     "hypothesis": "factorial engine effects",
     "engine_means": {
-      "a": -128231.28520744033,
-      "a2": -129293.24773080391,
-      "milp": -129210.90278140447
+      "a": -129107.65545184538,
+      "a2": -129560.72442265763,
+      "milp": -128447.37364320699
     },
     "factorial_supported": true
   },
   "H4_diagnosis": {
-    "note": "Sealed vs known diagnosis accuracy \u2014 pending agents slice",
-    "placeholder_accuracy_known": null,
-    "placeholder_accuracy_sealed": null
+    "note": "Known-cause accuracy offline (fake provider); sealed pending supervisor",
+    "accuracy_known": 1.0,
+    "n_fixtures_known": 5,
+    "s_team_known_recall": 0.6,
+    "accuracy_sealed": null,
+    "sealed_status": "pending_supervisor_input"
+  },
+  "deviations": {
+    "mpc_ablation_seeds": 8,
+    "mpc_minus_no_mpc_mean_egp": 0.0,
+    "mpc_helps": false,
+    "note": "Rolling MPC replans on model-rolled state but week-0 solve is single-period MILP; expect ~0 uplift unless multi-week coupling is added."
   }
 }

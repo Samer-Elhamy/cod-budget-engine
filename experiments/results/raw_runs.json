@@ -3,1080 +3,1080 @@
     "seed": 42,
     "engine": "a",
     "weeks": 8,
-    "profit": -127618.36246919906,
-    "cash_collected": 57289.82000000002,
+    "profit": -126277.50080800481,
+    "cash_collected": 59838.80000000002,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.3294858246624551
+    "refusal_rate_mean": 0.3546657624782625
   },
   {
     "seed": 42,
     "engine": "a2",
     "weeks": 8,
-    "profit": -129110.97953158204,
-    "cash_collected": 52100.720000000016,
+    "profit": -126667.28499008369,
+    "cash_collected": 57583.82000000002,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.3209575147075147
+    "refusal_rate_mean": 0.30313509724065063
   },
   {
     "seed": 42,
     "engine": "milp",
     "weeks": 8,
-    "profit": -129466.4528195864,
-    "cash_collected": 50782.62000000002,
+    "profit": -123937.40611934832,
+    "cash_collected": 67366.18000000002,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.34778834857288576
+    "refusal_rate_mean": 0.3276901254382872
   },
   {
     "seed": 43,
     "engine": "a",
     "weeks": 8,
-    "profit": -126918.1405769175,
-    "cash_collected": 58755.90000000002,
+    "profit": -127983.53960866507,
+    "cash_collected": 54893.720000000016,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.2528753274880185
+    "refusal_rate_mean": 0.32935884534568743
   },
   {
     "seed": 43,
     "engine": "a2",
     "weeks": 8,
-    "profit": -127678.76924881409,
-    "cash_collected": 55426.84000000002,
-    "spend": 144000.01,
-    "refusal_rate_mean": 0.3001666274014721
+    "profit": -128832.55089103692,
+    "cash_collected": 51467.640000000014,
+    "spend": 143999.99,
+    "refusal_rate_mean": 0.31541530371178045
   },
   {
     "seed": 43,
     "engine": "milp",
     "weeks": 8,
-    "profit": -128819.4055290972,
-    "cash_collected": 52252.62000000001,
+    "profit": -128070.511286472,
+    "cash_collected": 55825.70000000001,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.34272320262504896
+    "refusal_rate_mean": 0.3202581840184914
   },
   {
     "seed": 44,
     "engine": "a",
     "weeks": 8,
-    "profit": -130056.59346334917,
-    "cash_collected": 47951.40000000001,
+    "profit": -129404.48085023156,
+    "cash_collected": 50298.500000000015,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.3225605583142348
+    "refusal_rate_mean": 0.35257943055129987
   },
   {
     "seed": 44,
     "engine": "a2",
     "weeks": 8,
-    "profit": -129702.26250895378,
-    "cash_collected": 48578.60000000001,
+    "profit": -130834.78914624304,
+    "cash_collected": 44818.34000000001,
     "spend": 144000.01,
-    "refusal_rate_mean": 0.33233047125288506
+    "refusal_rate_mean": 0.36649040557078316
   },
   {
     "seed": 44,
     "engine": "milp",
     "weeks": 8,
-    "profit": -130492.67838578783,
-    "cash_collected": 46044.32000000001,
+    "profit": -130498.08804345847,
+    "cash_collected": 46683.280000000006,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.3444971694971695
+    "refusal_rate_mean": 0.3817706636255023
   },
   {
     "seed": 45,
     "engine": "a",
     "weeks": 8,
-    "profit": -129525.35587761349,
-    "cash_collected": 50102.500000000015,
+    "profit": -131118.45353512416,
+    "cash_collected": 45315.200000000004,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.34765361680062223
+    "refusal_rate_mean": 0.3707417808640635
   },
   {
     "seed": 45,
     "engine": "a2",
     "weeks": 8,
-    "profit": -131297.68484768525,
-    "cash_collected": 44375.38000000001,
-    "spend": 143999.99,
-    "refusal_rate_mean": 0.35741905314757483
-  },
-  {
-    "seed": 45,
-    "engine": "milp",
-    "weeks": 8,
-    "profit": -133249.58013422292,
-    "cash_collected": 37777.04,
-    "spend": 144000.01,
-    "refusal_rate_mean": 0.3697962792356385
-  },
-  {
-    "seed": 46,
-    "engine": "a",
-    "weeks": 8,
-    "profit": -129526.56572257541,
-    "cash_collected": 48586.44000000002,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.36017698885804306
-  },
-  {
-    "seed": 46,
-    "engine": "a2",
-    "weeks": 8,
-    "profit": -130083.40830192436,
-    "cash_collected": 45062.36000000001,
-    "spend": 144000.01,
-    "refusal_rate_mean": 0.3530845519368363
-  },
-  {
-    "seed": 46,
-    "engine": "milp",
-    "weeks": 8,
-    "profit": -130709.06863383709,
-    "cash_collected": 43009.26000000001,
-    "spend": 143999.99,
-    "refusal_rate_mean": 0.3623793641476634
-  },
-  {
-    "seed": 47,
-    "engine": "a",
-    "weeks": 8,
-    "profit": -127046.77942535281,
-    "cash_collected": 58170.840000000026,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.3054811436429221
-  },
-  {
-    "seed": 47,
-    "engine": "a2",
-    "weeks": 8,
-    "profit": -131714.3193283279,
-    "cash_collected": 42127.26000000001,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.3889822134387352
-  },
-  {
-    "seed": 47,
-    "engine": "milp",
-    "weeks": 8,
-    "profit": -127812.93984240218,
-    "cash_collected": 56062.860000000015,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.3311085523363054
-  },
-  {
-    "seed": 48,
-    "engine": "a",
-    "weeks": 8,
-    "profit": -125910.21906940492,
-    "cash_collected": 60955.020000000026,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.29029452348417867
-  },
-  {
-    "seed": 48,
-    "engine": "a2",
-    "weeks": 8,
-    "profit": -126723.5557557588,
-    "cash_collected": 57725.92000000002,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.3059444606319606
-  },
-  {
-    "seed": 48,
-    "engine": "milp",
-    "weeks": 8,
-    "profit": -127388.96179325532,
-    "cash_collected": 55378.82000000002,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.3256208317966685
-  },
-  {
-    "seed": 49,
-    "engine": "a",
-    "weeks": 8,
-    "profit": -132183.8954341972,
-    "cash_collected": 40911.08,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.37519179894179894
-  },
-  {
-    "seed": 49,
-    "engine": "a2",
-    "weeks": 8,
-    "profit": -131575.2348053037,
-    "cash_collected": 42764.26000000001,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.36328268514905776
-  },
-  {
-    "seed": 49,
-    "engine": "milp",
-    "weeks": 8,
-    "profit": -133028.20074729956,
-    "cash_collected": 38367.0,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.41977618295553076
-  },
-  {
-    "seed": 50,
-    "engine": "a",
-    "weeks": 8,
-    "profit": -128370.17268368645,
-    "cash_collected": 55234.76000000002,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.2987045011328922
-  },
-  {
-    "seed": 50,
-    "engine": "a2",
-    "weeks": 8,
-    "profit": -129991.61027432114,
-    "cash_collected": 48384.56000000001,
-    "spend": 143999.99,
-    "refusal_rate_mean": 0.3415444326628537
-  },
-  {
-    "seed": 50,
-    "engine": "milp",
-    "weeks": 8,
-    "profit": -128665.4474690579,
-    "cash_collected": 54253.78000000001,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.28509891879457094
-  },
-  {
-    "seed": 51,
-    "engine": "a",
-    "weeks": 8,
-    "profit": -127707.80488626876,
-    "cash_collected": 56362.74000000002,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.30012337070843664
-  },
-  {
-    "seed": 51,
-    "engine": "a2",
-    "weeks": 8,
-    "profit": -129754.6981690126,
-    "cash_collected": 48194.44000000001,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.33283810715609935
-  },
-  {
-    "seed": 51,
-    "engine": "milp",
-    "weeks": 8,
-    "profit": -128121.95497964633,
-    "cash_collected": 53569.74000000002,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.2748408344529034
-  },
-  {
-    "seed": 52,
-    "engine": "a",
-    "weeks": 8,
-    "profit": -128220.22212828512,
-    "cash_collected": 53377.66000000002,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.32538481610158476
-  },
-  {
-    "seed": 52,
-    "engine": "a2",
-    "weeks": 8,
-    "profit": -130202.69671827587,
-    "cash_collected": 45942.40000000001,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.35032368470583575
-  },
-  {
-    "seed": 52,
-    "engine": "milp",
-    "weeks": 8,
-    "profit": -127919.8540804399,
-    "cash_collected": 53764.76000000002,
-    "spend": 144000.01,
-    "refusal_rate_mean": 0.2930624804717364
-  },
-  {
-    "seed": 53,
-    "engine": "a",
-    "weeks": 8,
-    "profit": -128352.83037332972,
-    "cash_collected": 53230.66000000002,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.3194404014163542
-  },
-  {
-    "seed": 53,
-    "engine": "a2",
-    "weeks": 8,
-    "profit": -130216.81888861784,
-    "cash_collected": 46772.460000000014,
-    "spend": 143999.98,
-    "refusal_rate_mean": 0.37026149964828653
-  },
-  {
-    "seed": 53,
-    "engine": "milp",
-    "weeks": 8,
-    "profit": -130387.01464633168,
-    "cash_collected": 47746.580000000016,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.33766255294388287
-  },
-  {
-    "seed": 54,
-    "engine": "a",
-    "weeks": 8,
-    "profit": -129220.46853864696,
-    "cash_collected": 50392.580000000016,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.3259027863413171
-  },
-  {
-    "seed": 54,
-    "engine": "a2",
-    "weeks": 8,
-    "profit": -129257.02682172255,
-    "cash_collected": 50776.74000000002,
-    "spend": 144000.01,
-    "refusal_rate_mean": 0.32841806059123546
-  },
-  {
-    "seed": 54,
-    "engine": "milp",
-    "weeks": 8,
-    "profit": -128650.79704396712,
-    "cash_collected": 51904.720000000016,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.30687075570883665
-  },
-  {
-    "seed": 55,
-    "engine": "a",
-    "weeks": 8,
-    "profit": -129180.24854265328,
-    "cash_collected": 51374.54000000001,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.35677578323966824
-  },
-  {
-    "seed": 55,
-    "engine": "a2",
-    "weeks": 8,
-    "profit": -131406.6414530347,
-    "cash_collected": 43404.200000000004,
-    "spend": 144000.01,
-    "refusal_rate_mean": 0.36149750137074765
-  },
-  {
-    "seed": 55,
-    "engine": "milp",
-    "weeks": 8,
-    "profit": -130861.05336431482,
-    "cash_collected": 46626.44000000001,
-    "spend": 144000.01,
-    "refusal_rate_mean": 0.3450097601812369
-  },
-  {
-    "seed": 56,
-    "engine": "a",
-    "weeks": 8,
-    "profit": -124421.53871235947,
-    "cash_collected": 68877.34000000003,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.3232520298084284
-  },
-  {
-    "seed": 56,
-    "engine": "a2",
-    "weeks": 8,
-    "profit": -125236.85659943284,
-    "cash_collected": 65552.20000000003,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.31598622311827956
-  },
-  {
-    "seed": 56,
-    "engine": "milp",
-    "weeks": 8,
-    "profit": -127607.99864236462,
-    "cash_collected": 57040.90000000002,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.2888848496556407
-  },
-  {
-    "seed": 57,
-    "engine": "a",
-    "weeks": 8,
-    "profit": -128291.19680271298,
-    "cash_collected": 52740.66000000002,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.33189433076233626
-  },
-  {
-    "seed": 57,
-    "engine": "a2",
-    "weeks": 8,
-    "profit": -129186.35316036841,
-    "cash_collected": 49946.680000000015,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.3194146280839829
-  },
-  {
-    "seed": 57,
-    "engine": "milp",
-    "weeks": 8,
-    "profit": -130608.00835567478,
-    "cash_collected": 43452.22000000001,
-    "spend": 143999.99,
-    "refusal_rate_mean": 0.35226167250623774
-  },
-  {
-    "seed": 58,
-    "engine": "a",
-    "weeks": 8,
-    "profit": -127959.95869757711,
-    "cash_collected": 53282.60000000001,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.30210772208523334
-  },
-  {
-    "seed": 58,
-    "engine": "a2",
-    "weeks": 8,
-    "profit": -129514.1348835801,
-    "cash_collected": 49021.56000000001,
-    "spend": 143999.99,
-    "refusal_rate_mean": 0.31833036754911753
-  },
-  {
-    "seed": 58,
-    "engine": "milp",
-    "weeks": 8,
-    "profit": -130263.27455310011,
-    "cash_collected": 47018.44000000001,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.35140099694470944
-  },
-  {
-    "seed": 59,
-    "engine": "a",
-    "weeks": 8,
-    "profit": -128153.79433404513,
-    "cash_collected": 54505.640000000014,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.3204328147342853
-  },
-  {
-    "seed": 59,
-    "engine": "a2",
-    "weeks": 8,
-    "profit": -130407.47146250641,
-    "cash_collected": 47794.60000000001,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.3644428218958485
-  },
-  {
-    "seed": 59,
-    "engine": "milp",
-    "weeks": 8,
-    "profit": -128649.61737768234,
-    "cash_collected": 53762.80000000002,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.35194597069597067
-  },
-  {
-    "seed": 60,
-    "engine": "a",
-    "weeks": 8,
-    "profit": -129107.95231460498,
-    "cash_collected": 51908.640000000014,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.3482399628108024
-  },
-  {
-    "seed": 60,
-    "engine": "a2",
-    "weeks": 8,
-    "profit": -128432.40479921276,
-    "cash_collected": 54442.92000000002,
-    "spend": 144000.01,
-    "refusal_rate_mean": 0.30753760430390864
-  },
-  {
-    "seed": 60,
-    "engine": "milp",
-    "weeks": 8,
-    "profit": -128972.20667119017,
-    "cash_collected": 52490.76000000002,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.34870444828091
-  },
-  {
-    "seed": 61,
-    "engine": "a",
-    "weeks": 8,
-    "profit": -129240.85401262889,
-    "cash_collected": 51516.640000000014,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.333738629388354
-  },
-  {
-    "seed": 61,
-    "engine": "a2",
-    "weeks": 8,
-    "profit": -128653.76302590403,
-    "cash_collected": 53124.82000000002,
-    "spend": 144000.01,
-    "refusal_rate_mean": 0.28559440788542956
-  },
-  {
-    "seed": 61,
-    "engine": "milp",
-    "weeks": 8,
-    "profit": -129963.91881841003,
-    "cash_collected": 48630.54000000001,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.32113070316281145
-  },
-  {
-    "seed": 62,
-    "engine": "a",
-    "weeks": 8,
-    "profit": -127676.0888760121,
-    "cash_collected": 55286.70000000002,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.3647264450726631
-  },
-  {
-    "seed": 62,
-    "engine": "a2",
-    "weeks": 8,
-    "profit": -129386.77477529159,
-    "cash_collected": 49415.52000000001,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.3626821450507264
-  },
-  {
-    "seed": 62,
-    "engine": "milp",
-    "weeks": 8,
-    "profit": -128897.15806677467,
-    "cash_collected": 50689.52000000001,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.3810323698444895
-  },
-  {
-    "seed": 63,
-    "engine": "a",
-    "weeks": 8,
-    "profit": -128675.74587468142,
-    "cash_collected": 52593.66000000002,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.32235157486705474
-  },
-  {
-    "seed": 63,
-    "engine": "a2",
-    "weeks": 8,
-    "profit": -130442.31745705761,
-    "cash_collected": 48088.60000000001,
-    "spend": 144000.01,
-    "refusal_rate_mean": 0.32075674325674325
-  },
-  {
-    "seed": 63,
-    "engine": "milp",
-    "weeks": 8,
-    "profit": -128918.46321332901,
-    "cash_collected": 52884.720000000016,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.297307769726248
-  },
-  {
-    "seed": 64,
-    "engine": "a",
-    "weeks": 8,
-    "profit": -127296.37562567234,
-    "cash_collected": 57433.88000000002,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.31578245181920317
-  },
-  {
-    "seed": 64,
-    "engine": "a2",
-    "weeks": 8,
-    "profit": -129004.40666917985,
-    "cash_collected": 51071.720000000016,
+    "profit": -131352.07158605102,
+    "cash_collected": 44570.40000000001,
     "spend": 144000.02,
-    "refusal_rate_mean": 0.3439619265606474
+    "refusal_rate_mean": 0.2964227432083553
+  },
+  {
+    "seed": 45,
+    "engine": "milp",
+    "weeks": 8,
+    "profit": -128276.38015584383,
+    "cash_collected": 54850.60000000002,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.3462783410159722
+  },
+  {
+    "seed": 46,
+    "engine": "a",
+    "weeks": 8,
+    "profit": -129352.0851524448,
+    "cash_collected": 51472.54000000001,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.36885750500817965
+  },
+  {
+    "seed": 46,
+    "engine": "a2",
+    "weeks": 8,
+    "profit": -128459.6738483215,
+    "cash_collected": 54154.80000000002,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.3578922716836371
+  },
+  {
+    "seed": 46,
+    "engine": "milp",
+    "weeks": 8,
+    "profit": -128742.74544235975,
+    "cash_collected": 50737.54000000001,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.3259060846560846
+  },
+  {
+    "seed": 47,
+    "engine": "a",
+    "weeks": 8,
+    "profit": -126137.5131841787,
+    "cash_collected": 59586.940000000024,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.2908102894267755
+  },
+  {
+    "seed": 47,
+    "engine": "a2",
+    "weeks": 8,
+    "profit": -127838.6430786693,
+    "cash_collected": 55227.90000000002,
+    "spend": 143999.98,
+    "refusal_rate_mean": 0.3077658499281483
+  },
+  {
+    "seed": 47,
+    "engine": "milp",
+    "weeks": 8,
+    "profit": -126110.02055243826,
+    "cash_collected": 60172.00000000002,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.3185224655812891
+  },
+  {
+    "seed": 48,
+    "engine": "a",
+    "weeks": 8,
+    "profit": -128622.50526669915,
+    "cash_collected": 55036.80000000002,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.3477579248967748
+  },
+  {
+    "seed": 48,
+    "engine": "a2",
+    "weeks": 8,
+    "profit": -130392.1355873649,
+    "cash_collected": 48136.62000000001,
+    "spend": 144000.02,
+    "refusal_rate_mean": 0.31609998393105354
+  },
+  {
+    "seed": 48,
+    "engine": "milp",
+    "weeks": 8,
+    "profit": -126965.48588224789,
+    "cash_collected": 59391.92000000002,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.33179208426860557
+  },
+  {
+    "seed": 49,
+    "engine": "a",
+    "weeks": 8,
+    "profit": -129794.29643617995,
+    "cash_collected": 49859.460000000014,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.37582866071645876
+  },
+  {
+    "seed": 49,
+    "engine": "a2",
+    "weeks": 8,
+    "profit": -131153.92413019505,
+    "cash_collected": 44770.32000000001,
+    "spend": 143999.97,
+    "refusal_rate_mean": 0.33981582125603865
+  },
+  {
+    "seed": 49,
+    "engine": "milp",
+    "weeks": 8,
+    "profit": -128966.89931383124,
+    "cash_collected": 53039.56000000001,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.38031207298448677
+  },
+  {
+    "seed": 50,
+    "engine": "a",
+    "weeks": 8,
+    "profit": -129924.31370904393,
+    "cash_collected": 49659.54000000001,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.35131450626278815
+  },
+  {
+    "seed": 50,
+    "engine": "a2",
+    "weeks": 8,
+    "profit": -128295.56309030732,
+    "cash_collected": 53955.86000000002,
+    "spend": 144000.03,
+    "refusal_rate_mean": 0.33742534694634246
+  },
+  {
+    "seed": 50,
+    "engine": "milp",
+    "weeks": 8,
+    "profit": -129730.41938842979,
+    "cash_collected": 49760.48000000001,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.3833981657179001
+  },
+  {
+    "seed": 51,
+    "engine": "a",
+    "weeks": 8,
+    "profit": -131037.34779249218,
+    "cash_collected": 42914.20000000001,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.30902201964701964
+  },
+  {
+    "seed": 51,
+    "engine": "a2",
+    "weeks": 8,
+    "profit": -130964.7721843041,
+    "cash_collected": 43691.34000000001,
+    "spend": 144000.01,
+    "refusal_rate_mean": 0.3199388423573206
+  },
+  {
+    "seed": 51,
+    "engine": "milp",
+    "weeks": 8,
+    "profit": -129333.69087259032,
+    "cash_collected": 48442.38000000001,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.2978407559873077
+  },
+  {
+    "seed": 52,
+    "engine": "a",
+    "weeks": 8,
+    "profit": -129855.77638184506,
+    "cash_collected": 48244.42000000001,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.3281281218781219
+  },
+  {
+    "seed": 52,
+    "engine": "a2",
+    "weeks": 8,
+    "profit": -129990.88311326122,
+    "cash_collected": 48094.48000000001,
+    "spend": 144000.01,
+    "refusal_rate_mean": 0.33012347116107327
+  },
+  {
+    "seed": 52,
+    "engine": "milp",
+    "weeks": 8,
+    "profit": -130967.75013650017,
+    "cash_collected": 44919.280000000006,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.33681573443553664
+  },
+  {
+    "seed": 53,
+    "engine": "a",
+    "weeks": 8,
+    "profit": -129238.2362531771,
+    "cash_collected": 49223.44000000001,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.38108521457058586
+  },
+  {
+    "seed": 53,
+    "engine": "a2",
+    "weeks": 8,
+    "profit": -130312.22421496484,
+    "cash_collected": 45454.36000000001,
+    "spend": 144000.02,
+    "refusal_rate_mean": 0.3690777359895007
+  },
+  {
+    "seed": 53,
+    "engine": "milp",
+    "weeks": 8,
+    "profit": -125930.51162617333,
+    "cash_collected": 60570.86000000002,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.3051630696195914
+  },
+  {
+    "seed": 54,
+    "engine": "a",
+    "weeks": 8,
+    "profit": -127814.98828683459,
+    "cash_collected": 56068.74000000002,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.35415059477559474
+  },
+  {
+    "seed": 54,
+    "engine": "a2",
+    "weeks": 8,
+    "profit": -128227.45990920386,
+    "cash_collected": 54591.88000000002,
+    "spend": 143999.99,
+    "refusal_rate_mean": 0.3194991789819376
+  },
+  {
+    "seed": 54,
+    "engine": "milp",
+    "weeks": 8,
+    "profit": -128046.4333347475,
+    "cash_collected": 55289.640000000014,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.37262807641005635
+  },
+  {
+    "seed": 55,
+    "engine": "a",
+    "weeks": 8,
+    "profit": -128907.50201244759,
+    "cash_collected": 52693.62000000002,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.337093768368377
+  },
+  {
+    "seed": 55,
+    "engine": "a2",
+    "weeks": 8,
+    "profit": -127734.29534203337,
+    "cash_collected": 55180.860000000015,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.29683820321978216
+  },
+  {
+    "seed": 55,
+    "engine": "milp",
+    "weeks": 8,
+    "profit": -128504.71268068337,
+    "cash_collected": 52548.580000000016,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.34362000128018433
+  },
+  {
+    "seed": 56,
+    "engine": "a",
+    "weeks": 8,
+    "profit": -130337.6930037489,
+    "cash_collected": 47021.38000000001,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.33631564925741464
+  },
+  {
+    "seed": 56,
+    "engine": "a2",
+    "weeks": 8,
+    "profit": -129587.10121576661,
+    "cash_collected": 48974.52000000001,
+    "spend": 144000.02,
+    "refusal_rate_mean": 0.31246666345350554
+  },
+  {
+    "seed": 56,
+    "engine": "milp",
+    "weeks": 8,
+    "profit": -127391.93463418842,
+    "cash_collected": 57487.78000000002,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.2914366589026915
+  },
+  {
+    "seed": 57,
+    "engine": "a",
+    "weeks": 8,
+    "profit": -129075.03567833678,
+    "cash_collected": 52988.60000000001,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.2679154272763718
+  },
+  {
+    "seed": 57,
+    "engine": "a2",
+    "weeks": 8,
+    "profit": -129039.21113643174,
+    "cash_collected": 52640.70000000002,
+    "spend": 144000.01,
+    "refusal_rate_mean": 0.30405288007718706
+  },
+  {
+    "seed": 57,
+    "engine": "milp",
+    "weeks": 8,
+    "profit": -129739.6976070657,
+    "cash_collected": 50301.44000000001,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.29457521645021645
+  },
+  {
+    "seed": 58,
+    "engine": "a",
+    "weeks": 8,
+    "profit": -128450.09660591133,
+    "cash_collected": 52936.66000000002,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.30972974460088765
+  },
+  {
+    "seed": 58,
+    "engine": "a2",
+    "weeks": 8,
+    "profit": -128272.55651581826,
+    "cash_collected": 53911.76000000002,
+    "spend": 143999.98,
+    "refusal_rate_mean": 0.330534993153589
+  },
+  {
+    "seed": 58,
+    "engine": "milp",
+    "weeks": 8,
+    "profit": -128195.0265182976,
+    "cash_collected": 54502.70000000002,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.34071888870282413
+  },
+  {
+    "seed": 59,
+    "engine": "a",
+    "weeks": 8,
+    "profit": -130616.72114825326,
+    "cash_collected": 46092.34000000001,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.36254553830178154
+  },
+  {
+    "seed": 59,
+    "engine": "a2",
+    "weeks": 8,
+    "profit": -131482.4945747898,
+    "cash_collected": 43007.30000000001,
+    "spend": 143999.99,
+    "refusal_rate_mean": 0.3656820680217167
+  },
+  {
+    "seed": 59,
+    "engine": "milp",
+    "weeks": 8,
+    "profit": -130966.21268121712,
+    "cash_collected": 45068.240000000005,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.37231527093596056
+  },
+  {
+    "seed": 60,
+    "engine": "a",
+    "weeks": 8,
+    "profit": -130033.98715845865,
+    "cash_collected": 47757.360000000015,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.3544361033491468
+  },
+  {
+    "seed": 60,
+    "engine": "a2",
+    "weeks": 8,
+    "profit": -129137.41902354911,
+    "cash_collected": 49660.52000000001,
+    "spend": 144000.01,
+    "refusal_rate_mean": 0.3292091866154835
+  },
+  {
+    "seed": 60,
+    "engine": "milp",
+    "weeks": 8,
+    "profit": -129718.39718384854,
+    "cash_collected": 48738.34000000001,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.3126577808156755
+  },
+  {
+    "seed": 61,
+    "engine": "a",
+    "weeks": 8,
+    "profit": -130022.13909925307,
+    "cash_collected": 47319.30000000001,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.3860206531478884
+  },
+  {
+    "seed": 61,
+    "engine": "a2",
+    "weeks": 8,
+    "profit": -130384.39913674226,
+    "cash_collected": 46773.44000000001,
+    "spend": 144000.02,
+    "refusal_rate_mean": 0.3810411133780699
+  },
+  {
+    "seed": 61,
+    "engine": "milp",
+    "weeks": 8,
+    "profit": -129373.72545571458,
+    "cash_collected": 49079.38000000001,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.3368793875481649
+  },
+  {
+    "seed": 62,
+    "engine": "a",
+    "weeks": 8,
+    "profit": -128890.97414656718,
+    "cash_collected": 52056.62000000002,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.3549599607952011
+  },
+  {
+    "seed": 62,
+    "engine": "a2",
+    "weeks": 8,
+    "profit": -128853.95873088004,
+    "cash_collected": 52299.66000000002,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.3352613481289952
+  },
+  {
+    "seed": 62,
+    "engine": "milp",
+    "weeks": 8,
+    "profit": -128917.08423676997,
+    "cash_collected": 52252.62000000002,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.30721567912347525
+  },
+  {
+    "seed": 63,
+    "engine": "a",
+    "weeks": 8,
+    "profit": -128621.23912292694,
+    "cash_collected": 54065.62000000002,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.323618087799453
+  },
+  {
+    "seed": 63,
+    "engine": "a2",
+    "weeks": 8,
+    "profit": -128901.15896956323,
+    "cash_collected": 52790.64000000002,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.2974646237805467
+  },
+  {
+    "seed": 63,
+    "engine": "milp",
+    "weeks": 8,
+    "profit": -129445.09940970586,
+    "cash_collected": 51864.540000000015,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.30549254214470684
+  },
+  {
+    "seed": 64,
+    "engine": "a",
+    "weeks": 8,
+    "profit": -126917.17166206952,
+    "cash_collected": 58315.88000000002,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.30601913591523566
+  },
+  {
+    "seed": 64,
+    "engine": "a2",
+    "weeks": 8,
+    "profit": -127325.36223200634,
+    "cash_collected": 56892.92000000002,
+    "spend": 144000.01,
+    "refusal_rate_mean": 0.31494447235415907
   },
   {
     "seed": 64,
     "engine": "milp",
     "weeks": 8,
-    "profit": -130558.08604916336,
-    "cash_collected": 45845.38000000001,
+    "profit": -128306.60654546217,
+    "cash_collected": 54062.68000000002,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.36073911382734913
+    "refusal_rate_mean": 0.2939608251767526
   },
   {
     "seed": 65,
     "engine": "a",
     "weeks": 8,
-    "profit": -126759.91843477057,
-    "cash_collected": 59978.940000000024,
+    "profit": -127435.13247605544,
+    "cash_collected": 56311.78000000002,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.3078556108428498
+    "refusal_rate_mean": 0.3536724484376918
   },
   {
     "seed": 65,
     "engine": "a2",
     "weeks": 8,
-    "profit": -126998.49051158485,
-    "cash_collected": 58700.04000000002,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.2886433469708954
+    "profit": -129807.2826505452,
+    "cash_collected": 49606.62000000002,
+    "spend": 143999.97,
+    "refusal_rate_mean": 0.3639470017648386
   },
   {
     "seed": 65,
     "engine": "milp",
     "weeks": 8,
-    "profit": -126778.57138566904,
-    "cash_collected": 58754.92000000002,
+    "profit": -126508.16963774069,
+    "cash_collected": 61445.020000000026,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.223509121269536
+    "refusal_rate_mean": 0.32926869355897487
   },
   {
     "seed": 66,
     "engine": "a",
     "weeks": 8,
-    "profit": -129069.34460703547,
-    "cash_collected": 53035.640000000014,
+    "profit": -129574.61739499343,
+    "cash_collected": 51811.62000000001,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.35110757679836624
+    "refusal_rate_mean": 0.35742668844149356
   },
   {
     "seed": 66,
     "engine": "a2",
     "weeks": 8,
-    "profit": -129886.56258452355,
-    "cash_collected": 48722.66000000002,
-    "spend": 143999.98,
-    "refusal_rate_mean": 0.33003052503052505
+    "profit": -129380.02953238926,
+    "cash_collected": 52000.76000000002,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.3146969696969697
   },
   {
     "seed": 66,
     "engine": "milp",
     "weeks": 8,
-    "profit": -130226.98944654535,
-    "cash_collected": 47459.44000000002,
+    "profit": -130579.33703356152,
+    "cash_collected": 47705.42000000001,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.3479068562729152
+    "refusal_rate_mean": 0.3937105919442876
   },
   {
     "seed": 67,
     "engine": "a",
     "weeks": 8,
-    "profit": -126527.6849662129,
-    "cash_collected": 60957.96000000002,
+    "profit": -129977.20840329418,
+    "cash_collected": 48245.40000000001,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.28714190398973005
+    "refusal_rate_mean": 0.33928880623733565
   },
   {
     "seed": 67,
     "engine": "a2",
     "weeks": 8,
-    "profit": -127543.24047397253,
-    "cash_collected": 56212.80000000002,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.3372740610643836
+    "profit": -131084.61400906584,
+    "cash_collected": 44280.32000000001,
+    "spend": 144000.02,
+    "refusal_rate_mean": 0.35694039118608084
   },
   {
     "seed": 67,
     "engine": "milp",
     "weeks": 8,
-    "profit": -128406.59520551129,
-    "cash_collected": 53473.70000000002,
+    "profit": -128113.10713282951,
+    "cash_collected": 53577.580000000016,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.3411215511147453
+    "refusal_rate_mean": 0.32687774337552655
   },
   {
     "seed": 68,
     "engine": "a",
     "weeks": 8,
-    "profit": -125803.4729203931,
-    "cash_collected": 63890.120000000024,
+    "profit": -130346.21985266356,
+    "cash_collected": 47810.28000000001,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.31426768560857765
+    "refusal_rate_mean": 0.32782520537454746
   },
   {
     "seed": 68,
     "engine": "a2",
     "weeks": 8,
-    "profit": -126521.71542983141,
-    "cash_collected": 60413.08000000002,
+    "profit": -129701.94101189224,
+    "cash_collected": 47707.38000000001,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.2961898614475753
+    "refusal_rate_mean": 0.2511789100436413
   },
   {
     "seed": 68,
     "engine": "milp",
     "weeks": 8,
-    "profit": -127173.41133272806,
-    "cash_collected": 58800.980000000025,
-    "spend": 144000.01,
-    "refusal_rate_mean": 0.28205393744186846
+    "profit": -129090.77980649636,
+    "cash_collected": 51820.44000000001,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.3422923197492163
   },
   {
     "seed": 69,
     "engine": "a",
     "weeks": 8,
-    "profit": -130079.67043885723,
-    "cash_collected": 49173.460000000014,
+    "profit": -128785.66925768484,
+    "cash_collected": 52841.60000000001,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.36107470316061646
+    "refusal_rate_mean": 0.27173378746232946
   },
   {
     "seed": 69,
     "engine": "a2",
     "weeks": 8,
-    "profit": -129883.04388191339,
-    "cash_collected": 49798.70000000002,
-    "spend": 143999.98,
-    "refusal_rate_mean": 0.2886455962703694
+    "profit": -129191.79008854112,
+    "cash_collected": 50584.66000000002,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.31369900764558023
   },
   {
     "seed": 69,
     "engine": "milp",
     "weeks": 8,
-    "profit": -130731.92631601208,
-    "cash_collected": 45210.34000000001,
+    "profit": -127445.61938189786,
+    "cash_collected": 57681.82000000002,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.36095624143029303
+    "refusal_rate_mean": 0.2716641432272104
   },
   {
     "seed": 70,
     "engine": "a",
     "weeks": 8,
-    "profit": -129476.3015275494,
-    "cash_collected": 51468.62000000002,
+    "profit": -128860.91878925356,
+    "cash_collected": 50203.44000000001,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.3619329864982039
+    "refusal_rate_mean": 0.32385320999451433
   },
   {
     "seed": 70,
     "engine": "a2",
     "weeks": 8,
-    "profit": -128144.88886451839,
-    "cash_collected": 54299.84000000002,
-    "spend": 144000.01,
-    "refusal_rate_mean": 0.330065417941689
+    "profit": -128721.0585671857,
+    "cash_collected": 50829.66000000002,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.30449434824434823
   },
   {
     "seed": 70,
     "engine": "milp",
     "weeks": 8,
-    "profit": -128685.2129921973,
-    "cash_collected": 53472.720000000016,
+    "profit": -127461.29159756844,
+    "cash_collected": 55633.62000000001,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.3522629549192049
+    "refusal_rate_mean": 0.2743389561324344
   },
   {
     "seed": 71,
     "engine": "a",
     "weeks": 8,
-    "profit": -126568.45831469409,
-    "cash_collected": 61103.00000000002,
+    "profit": -128557.70381599717,
+    "cash_collected": 53332.580000000016,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.2887577641507662
+    "refusal_rate_mean": 0.33627864001177343
   },
   {
     "seed": 71,
     "engine": "a2",
     "weeks": 8,
-    "profit": -127711.48511248353,
-    "cash_collected": 56697.90000000002,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.29944274475524474
+    "profit": -128896.17601685389,
+    "cash_collected": 52251.640000000014,
+    "spend": 144000.03,
+    "refusal_rate_mean": 0.35883445903310973
   },
   {
     "seed": 71,
     "engine": "milp",
     "weeks": 8,
-    "profit": -128224.81233668394,
-    "cash_collected": 54594.82000000002,
+    "profit": -127187.58091316046,
+    "cash_collected": 58610.86000000002,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.2882175925925926
+    "refusal_rate_mean": 0.2928208581390559
   },
   {
     "seed": 72,
     "engine": "a",
     "weeks": 8,
-    "profit": -130022.24331029678,
-    "cash_collected": 48540.38000000001,
+    "profit": -128099.74933186869,
+    "cash_collected": 54059.74000000002,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.40855871936034976
+    "refusal_rate_mean": 0.3637053001277139
   },
   {
     "seed": 72,
     "engine": "a2",
     "weeks": 8,
-    "profit": -129701.4640793286,
-    "cash_collected": 49610.540000000015,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.37077106643428237
+    "profit": -130077.145123694,
+    "cash_collected": 47846.540000000015,
+    "spend": 144000.02,
+    "refusal_rate_mean": 0.3846925488304799
   },
   {
     "seed": 72,
     "engine": "milp",
     "weeks": 8,
-    "profit": -129775.23166383345,
-    "cash_collected": 49123.48000000001,
+    "profit": -127061.57805374285,
+    "cash_collected": 57190.84000000002,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.36099272591208076
+    "refusal_rate_mean": 0.2931222498758892
   },
   {
     "seed": 73,
     "engine": "a",
     "weeks": 8,
-    "profit": -126596.92891960441,
-    "cash_collected": 59344.88000000002,
+    "profit": -131419.97499542558,
+    "cash_collected": 44085.30000000001,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.3219838741343614
+    "refusal_rate_mean": 0.3635875211533106
   },
   {
     "seed": 73,
     "engine": "a2",
     "weeks": 8,
-    "profit": -127892.70131082874,
-    "cash_collected": 55181.84000000002,
+    "profit": -132929.2815902378,
+    "cash_collected": 37974.020000000004,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.3748163163749195
+  },
+  {
+    "seed": 73,
+    "engine": "milp",
+    "weeks": 8,
+    "profit": -129360.0919526621,
+    "cash_collected": 50980.580000000016,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.3003175990675991
+  },
+  {
+    "seed": 74,
+    "engine": "a",
+    "weeks": 8,
+    "profit": -129446.12839996666,
+    "cash_collected": 51423.54000000001,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.32708016121809225
+  },
+  {
+    "seed": 74,
+    "engine": "a2",
+    "weeks": 8,
+    "profit": -132069.22892288526,
+    "cash_collected": 41687.240000000005,
+    "spend": 143999.98,
+    "refusal_rate_mean": 0.3642935958968568
+  },
+  {
+    "seed": 74,
+    "engine": "milp",
+    "weeks": 8,
+    "profit": -128348.17530065312,
+    "cash_collected": 53921.56000000001,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.2870842463500241
+  },
+  {
+    "seed": 75,
+    "engine": "a",
+    "weeks": 8,
+    "profit": -130933.80767503912,
+    "cash_collected": 44769.34000000001,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.32568124134494103
+  },
+  {
+    "seed": 75,
+    "engine": "a2",
+    "weeks": 8,
+    "profit": -131852.14098476118,
+    "cash_collected": 41441.26000000001,
+    "spend": 144000.02,
+    "refusal_rate_mean": 0.36860820618221934
+  },
+  {
+    "seed": 75,
+    "engine": "milp",
+    "weeks": 8,
+    "profit": -131059.2958341293,
+    "cash_collected": 43551.200000000004,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.3154556418527007
+  },
+  {
+    "seed": 76,
+    "engine": "a",
+    "weeks": 8,
+    "profit": -131422.2103263563,
+    "cash_collected": 44677.22000000001,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.356542598483388
+  },
+  {
+    "seed": 76,
+    "engine": "a2",
+    "weeks": 8,
+    "profit": -131678.18004126454,
+    "cash_collected": 43253.280000000006,
     "spend": 144000.01,
-    "refusal_rate_mean": 0.330376320539364
-  },
-  {
-    "seed": 73,
-    "engine": "milp",
-    "weeks": 8,
-    "profit": -128347.63763066189,
-    "cash_collected": 52203.62000000002,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.3341540103343509
-  },
-  {
-    "seed": 74,
-    "engine": "a",
-    "weeks": 8,
-    "profit": -129635.82943095965,
-    "cash_collected": 50103.48000000001,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.3694027967805142
-  },
-  {
-    "seed": 74,
-    "engine": "a2",
-    "weeks": 8,
-    "profit": -131966.1894142275,
-    "cash_collected": 41885.200000000004,
-    "spend": 143999.98,
-    "refusal_rate_mean": 0.34852900589393554
-  },
-  {
-    "seed": 74,
-    "engine": "milp",
-    "weeks": 8,
-    "profit": -129133.5415729836,
-    "cash_collected": 51223.62000000001,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.3316206515219673
-  },
-  {
-    "seed": 75,
-    "engine": "a",
-    "weeks": 8,
-    "profit": -128265.45651579568,
-    "cash_collected": 54161.66000000002,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.320974814842511
-  },
-  {
-    "seed": 75,
-    "engine": "a2",
-    "weeks": 8,
-    "profit": -129762.30324170669,
-    "cash_collected": 47751.48000000001,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.322868835190248
-  },
-  {
-    "seed": 75,
-    "engine": "milp",
-    "weeks": 8,
-    "profit": -129209.18831404846,
-    "cash_collected": 50489.60000000001,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.333270791760297
-  },
-  {
-    "seed": 76,
-    "engine": "a",
-    "weeks": 8,
-    "profit": -128614.37806202998,
-    "cash_collected": 51673.44000000001,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.3147250092902267
-  },
-  {
-    "seed": 76,
-    "engine": "a2",
-    "weeks": 8,
-    "profit": -129587.83697619726,
-    "cash_collected": 49465.500000000015,
-    "spend": 144000.0,
-    "refusal_rate_mean": 0.34216725771729517
+    "refusal_rate_mean": 0.35614444765760556
   },
   {
     "seed": 76,
     "engine": "milp",
     "weeks": 8,
-    "profit": -129486.336586487,
-    "cash_collected": 48928.460000000014,
+    "profit": -129731.92598256713,
+    "cash_collected": 49812.42000000001,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.2603611300979722
+    "refusal_rate_mean": 0.32913423766191463
   },
   {
     "seed": 77,
     "engine": "a",
     "weeks": 8,
-    "profit": -126190.50378853882,
-    "cash_collected": 60121.04000000002,
+    "profit": -126968.4202492789,
+    "cash_collected": 58903.88000000002,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.26434874257124896
+    "refusal_rate_mean": 0.3152816455865595
   },
   {
     "seed": 77,
     "engine": "a2",
     "weeks": 8,
-    "profit": -128946.85529382268,
-    "cash_collected": 51658.74000000002,
-    "spend": 143999.98,
-    "refusal_rate_mean": 0.35104473198902547
+    "profit": -127563.03577453236,
+    "cash_collected": 56255.92000000002,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.318730795203446
   },
   {
     "seed": 77,
     "engine": "milp",
     "weeks": 8,
-    "profit": -128225.37443919951,
-    "cash_collected": 54009.76000000002,
+    "profit": -127083.67532038609,
+    "cash_collected": 58269.82000000002,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.3128576861779194
+    "refusal_rate_mean": 0.29804240390980347
   },
   {
     "seed": 78,
     "engine": "a",
     "weeks": 8,
-    "profit": -129757.90473330913,
-    "cash_collected": 49857.500000000015,
+    "profit": -128537.02778227077,
+    "cash_collected": 54113.640000000014,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.339090362652775
+    "refusal_rate_mean": 0.31725643266335407
   },
   {
     "seed": 78,
     "engine": "a2",
     "weeks": 8,
-    "profit": -130119.82638415645,
-    "cash_collected": 48387.500000000015,
-    "spend": 143999.98,
-    "refusal_rate_mean": 0.3379272918030034
+    "profit": -130080.94311904929,
+    "cash_collected": 47993.54000000001,
+    "spend": 144000.0,
+    "refusal_rate_mean": 0.321748279309021
   },
   {
     "seed": 78,
     "engine": "milp",
     "weeks": 8,
-    "profit": -129182.7073292622,
-    "cash_collected": 51371.60000000001,
+    "profit": -127389.97750387379,
+    "cash_collected": 57586.76000000002,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.3284029370914237
+    "refusal_rate_mean": 0.3279436089933133
   },
   {
     "seed": 79,
     "engine": "a",
     "weeks": 8,
-    "profit": -125122.62925319637,
-    "cash_collected": 66623.34000000003,
+    "profit": -127973.89589227382,
+    "cash_collected": 56408.80000000002,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.30478335735988465
+    "refusal_rate_mean": 0.3239623701580223
   },
   {
     "seed": 79,
     "engine": "a2",
     "weeks": 8,
-    "profit": -127667.55068316511,
-    "cash_collected": 56989.940000000024,
+    "profit": -128814.55494564443,
+    "cash_collected": 52393.74000000002,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.28493559021305015
+    "refusal_rate_mean": 0.3427579365079365
   },
   {
     "seed": 79,
     "engine": "milp",
     "weeks": 8,
-    "profit": -126086.78211633649,
-    "cash_collected": 62321.14000000003,
+    "profit": -128057.22897788946,
+    "cash_collected": 55238.68000000002,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.30054680187672517
+    "refusal_rate_mean": 0.3278591687538548
   },
   {
     "seed": 80,
     "engine": "a",
     "weeks": 8,
-    "profit": -130149.38818649788,
-    "cash_collected": 48344.38000000001,
+    "profit": -128696.20629632156,
+    "cash_collected": 51522.52000000001,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.35223658809185127
+    "refusal_rate_mean": 0.3171959893305025
   },
   {
     "seed": 80,
     "engine": "a2",
     "weeks": 8,
-    "profit": -130009.92160471242,
-    "cash_collected": 48680.52000000001,
+    "profit": -127123.54660852056,
+    "cash_collected": 57430.94000000002,
     "spend": 144000.01,
-    "refusal_rate_mean": 0.3373393309949374
+    "refusal_rate_mean": 0.3412461854012248
   },
   {
     "seed": 80,
     "engine": "milp",
     "weeks": 8,
-    "profit": -129002.4029274413,
-    "cash_collected": 52151.680000000015,
+    "profit": -129009.18730127453,
+    "cash_collected": 51766.540000000015,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.3094025398916703
+    "refusal_rate_mean": 0.3507735685367264
   },
   {
     "seed": 81,
     "engine": "a",
     "weeks": 8,
-    "profit": -129950.13044609722,
-    "cash_collected": 48094.48000000001,
+    "profit": -128837.7302321773,
+    "cash_collected": 52201.66000000002,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.34798729350359786
+    "refusal_rate_mean": 0.35168313367666815
   },
   {
     "seed": 81,
     "engine": "a2",
     "weeks": 8,
-    "profit": -130405.64389931562,
-    "cash_collected": 46380.460000000014,
-    "spend": 143999.99,
-    "refusal_rate_mean": 0.3400275163433058
+    "profit": -129418.09527165513,
+    "cash_collected": 49169.54000000001,
+    "spend": 144000.02,
+    "refusal_rate_mean": 0.34395080681845386
   },
   {
     "seed": 81,
     "engine": "milp",
     "weeks": 8,
-    "profit": -129747.24844364215,
-    "cash_collected": 48731.48000000001,
+    "profit": -128273.08489045237,
+    "cash_collected": 54061.70000000002,
     "spend": 144000.0,
-    "refusal_rate_mean": 0.33203237734487734
+    "refusal_rate_mean": 0.3515217443029391
   }
 ]

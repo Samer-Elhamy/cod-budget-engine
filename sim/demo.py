@@ -49,8 +49,12 @@ def _equal_split_policy(state: dict[str, Any], week_idx: int) -> dict[str, Any]:
     }
 
 
-def demo_store(seed: int = 42, weeks: int = 12) -> dict[str, Any]:
-    """Run simulator and return terminal state dict valid against ``state`` schema."""
+def demo_store(seed: int = 42, weeks: int = 12, write_seed: bool = False) -> dict[str, Any]:
+    """Run simulator and return terminal state dict valid against ``state`` schema.
+
+    The checked-in demo seed is written only when ``write_seed`` is true, so tests
+    that simulate a shorter history cannot shrink ``sim/seed_demo.json``.
+    """
     layout = default_store_layout()
     config = SimConfig(seed=seed, weeks=weeks)
     result = run_simulation(
@@ -92,7 +96,8 @@ def demo_store(seed: int = 42, weeks: int = 12) -> dict[str, Any]:
         "attribution": layout["attribution"],
     }
     validate("state", snap)
-    _write_seed_demo(snap)
+    if write_seed:
+        _write_seed_demo(snap)
     return snap
 
 

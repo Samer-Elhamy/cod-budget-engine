@@ -18,7 +18,8 @@ from backend.app.models import (
     Recommendation,
     RecommendationStatus,
 )
-from backend.app.services import access, dashboard, export_ads, ingest, plans, reports
+from backend.app.services import access, dashboard, ingest, plans, reports
+from backend.app.services import export_ads as ads_export
 from backend.app.services.state_builder import build_store_state
 from sqlmodel import select
 from backend.app.tasks import sync_connector_task
@@ -217,7 +218,7 @@ def changelog(session: SessionDep, user: CurrentUser, store_id: uuid.UUID) -> di
 @router.get("/{store_id}/export/ads-manager.csv")
 def export_ads(session: SessionDep, user: CurrentUser, store_id: uuid.UUID) -> Response:
     store = access.user_can_access_store(session, user, store_id)
-    csv_text = export_ads.ads_manager_csv(session, store)
+    csv_text = ads_export.ads_manager_csv(session, store)
     return Response(
         content=csv_text,
         media_type="text/csv",

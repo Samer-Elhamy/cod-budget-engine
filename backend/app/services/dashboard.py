@@ -19,17 +19,26 @@ def store_dashboard(session: Session, store: Store) -> dict[str, Any]:
     orders = payload.get("orders") or []
     shipments = payload.get("shipments") or []
     inventory = payload.get("inventory") or []
+    history = state.get("history") or []
 
     refusal = _refusal_rate(shipments)
     sales_total = sum(float(o.get("total") or 0) for o in orders)
-    cash_collected = sum(float(h.get("cash_collected", 0)) for h in state.get("history") or [])
+    cash_collected = sum(float(h.get("cash_collected", 0)) for h in history)
+    if not orders and history:
+        sales_total = sum(float(h.get("revenue") or 0) for h in history)
+        if not cash_collected:
+            cash_collected = sum(float(h.get("cash_collected", 0)) for h in history)
+        if not shipments:
+            rates = [float(h.get("refusal_rate") or 0) for h in history]
+            if rates:
+                refusal = round(sum(rates) / len(rates), 4)
 
     inv_by_size: dict[str, int] = {}
     for row in inventory:
         key = f"{row.get('product_id')}:{row.get('size')}"
         inv_by_size[key] = inv_by_size.get(key, 0) + int(row.get("quantity") or 0)
 
-    weekly = state.get("history") or []
+    weekly = history
 
     pending = session.exec(
         select(Recommendation).where(

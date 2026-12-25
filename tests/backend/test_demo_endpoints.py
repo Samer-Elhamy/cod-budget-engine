@@ -60,6 +60,16 @@ def test_demo_flow_endpoints(client: TestClient) -> None:
     )
     assert report.status_code == 200
     assert "text/html" in report.headers["content-type"]
+    report_body = report.text
+    assert "تقرير شهري" in report_body
+    assert "إجمالي المبيعات" in report_body
+    assert "جنيه" in report_body
+
+    ads = client.get(f"/api/v1/stores/{store_id}/export/ads-manager.csv", headers=headers)
+    assert ads.status_code == 200
+    ads_lines = [ln for ln in ads.text.strip().splitlines() if ln]
+    assert len(ads_lines) >= 2
+    assert "UPDATE_BUDGET" in ads.text
 
     lead = client.post(
         "/api/v1/leads",

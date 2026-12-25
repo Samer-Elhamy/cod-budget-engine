@@ -13,15 +13,19 @@ from sim.config import SimConfig
 from sim.runner import run_policy
 
 
-def _policy_from_engine(engine: str) -> Callable[[dict[str, Any], int], dict[str, Any]]:
+def _policy_from_engine(
+    engine: str, use_mpc: bool = False
+) -> Callable[[dict[str, Any], int], dict[str, Any]]:
     def policy(state: dict[str, Any], week_idx: int) -> dict[str, Any]:
-        return plan_week(state, engine=engine, use_mpc=False)
+        return plan_week(state, engine=engine, use_mpc=use_mpc and engine == "milp")
 
     return policy
 
 
-def run_single_seed(engine: str, seed: int, weeks: int = 8) -> dict[str, Any]:
-    policy = _policy_from_engine(engine)
+def run_single_seed(
+    engine: str, seed: int, weeks: int = 8, use_mpc: bool = False
+) -> dict[str, Any]:
+    policy = _policy_from_engine(engine, use_mpc=use_mpc)
     result = run_policy(policy, seed=seed, weeks=weeks, config=SimConfig(seed=seed, weeks=weeks))
     profit = sum(k["profit"] for k in result["weekly_kpis"])
     cash = sum(k["cash_collected"] for k in result["weekly_kpis"])

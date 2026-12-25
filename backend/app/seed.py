@@ -16,6 +16,7 @@ from backend.app.models import (
     Tenant,
     UserCreate,
     UserRole,
+    WeeklyPlan,
 )
 
 
@@ -95,6 +96,13 @@ def seed() -> None:
             session.add(cache)
         else:
             cache.state = state
+        session.commit()
+
+        from backend.app.services.plans import generate_plan
+
+        if not session.exec(select(WeeklyPlan).where(WeeklyPlan.store_id == store.id)).first():
+            generate_plan(session, store, week=None, user_id=None)
+
         session.commit()
         print("Seed complete: tenant demo, store demo-store, demo users.")
 

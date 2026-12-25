@@ -9,7 +9,7 @@ import numpy as np
 from scipy import stats
 
 from experiments.plots import plot_factorial, plot_pareto
-from experiments.runners import run_matrix
+from experiments.runners import run_matrix, run_single_seed
 from experiments.stats import bretz_graphical_two_test, one_sided_non_inferiority, paired_bootstrap_ci
 
 RESULTS_DIR = Path(__file__).resolve().parent / "results"
@@ -55,6 +55,12 @@ def main(seeds: int = 40, weeks: int = 8) -> dict:
     )
 
     engine_means = {e: float(np.mean(by_engine[e])) for e in engines}
+
+    mpc_probe_seeds = seed_list[: min(8, len(seed_list))]
+    mpc_profits = [run_single_seed("milp", s, weeks=weeks, use_mpc=True)["profit"] for s in mpc_probe_seeds]
+    no_mpc_profits = [run_single_seed("milp", s, weeks=weeks, use_mpc=False)["profit"] for s in mpc_probe_seeds]
+    mpc_diffs = [m - n for m, n in zip(mpc_profits, no_mpc_profits)]
+
     summary = {
         "seeds": len(seed_list),
         "weeks": weeks,
@@ -92,6 +98,15 @@ def main(seeds: int = 40, weeks: int = 8) -> dict:
             "note": "Sealed vs known diagnosis accuracy — pending agents slice",
             "placeholder_accuracy_known": None,
             "placeholder_accuracy_sealed": None,
+        },
+        "deviations": {
+            "mpc_ablation_seeds": len(mpc_probe_seeds),
+            "mpc_minus_no_mpc_mean_egp": float(np.mean(mpc_diffs)) if mpc_diffs else 0.0,
+            "mpc_helps": bool(np.mean(mpc_diffs) > 5.0) if mpc_diffs else False,
+            "note": (
+                "Rolling MPC replans on model-rolled state but week-0 solve is single-period MILP; "
+                "expect ~0 uplift unless multi-week coupling is added."
+            ),
         },
     }
 

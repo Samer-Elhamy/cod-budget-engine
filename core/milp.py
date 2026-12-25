@@ -10,21 +10,63 @@ import highspy
 import numpy as np
 
 from core.estimate import estimate_products, estimates_dict
+from core.profit_model import (
+    DISCOUNT_LEVELS,
+    SIZE_STOCKOUT_PENALTY,
+    adset_marginal_roi,
+    core_stockout_factor,
+    expected_weekly_orders,
+    orders_per_egp_adset,
+    model_profit_for_allocation,
+    pick_product_discount,
+    product_spend_from_adsets,
+    product_week_profit,
+)
 from core.reasons import reason_ar
 
-DISCOUNT_LEVELS = [0.0, 0.1, 0.2, 0.3]
 N_SEGMENTS = 8
-G_MAX = 2.5
-
-# Match sim.config.SimConfig media funnel (90% orders from clicks).
-_IMPRESSION_CPM = 45.0
-_CTR = 0.022
-_CVR = 0.018
-_CLICK_ORDER_SHARE = 0.9
+# Shrink marginal model ROI toward last-week realized ROI (reduces estimation swings).
+_EST_ROI_BLEND = 0.68
 
 
-def _click_units_per_egp() -> float:
-    return _CLICK_ORDER_SHARE * _CTR * _CVR / (_IMPRESSION_CPM / 1000.0)
+def _historical_profit_per_egp(
+    state: dict[str, Any],
+    active: list[dict[str, Any]],
+    products: dict[str, dict[str, Any]],
+) -> dict[str, float]:
+    """Last-week realized margin proxy per EGP spend (from history)."""
+    if not state["history"]:
+        return {}
+    last_week = max(r["week_start"] for r in state["history"])
+    by_g: dict[str, dict[str, float]] = {}
+    for r in state["history"]:
+        if r["week_start"] != last_week:
+            continue
+        g = r["ad_set_id"]
+        bucket = by_g.setdefault(g, {"spend": 0.0, "rev": 0.0, "del": 0.0, "ref": 0.0})
+        bucket["spend"] += float(r["spend"])
+        bucket["rev"] += float(r["revenue"])
+        bucket["del"] += float(r["delivered"])
+        bucket["ref"] += float(r["refused"])
+    out: dict[str, float] = {}
+    for g in active:
+        gid = g["id"]
+        b = by_g.get(gid)
+        if not b or b["spend"] < 1e-3:
+            continue
+        # Approximate unit margin from delivered orders in history.
+        deliv = max(b["del"], 1.0)
+        unit_rev = b["rev"] / deliv
+        pid = (g.get("product_ids") or ["p1"])[0]
+        meta = products.get(pid, {})
+        phi = float(meta.get("cod_fee_rate", 0.02))
+        c = float(meta.get("unit_cost", 100.0))
+        h = float(meta.get("ship_cost", 45.0))
+        ref_rate = b["ref"] / max(b["del"] + b["ref"], 1.0)
+        k = float(meta.get("refusal_cost", 35.0))
+        margin = (1.0 - ref_rate) * (unit_rev * (1.0 - phi) - c) - h - ref_rate * k
+        out[gid] = (margin * deliv - b["spend"]) / b["spend"]
+    return out
 
 
 def effective_prev_spend(prev: float, budget: float, n_adsets: int) -> float:
@@ -126,7 +168,6 @@ def plan_milp(
         )
 
     n_g = len(active)
-    click_units = _click_units_per_egp()
 
     prev_raw = {g["id"]: float(g.get("spend_last_week", 0.0)) for g in active}
     prev_eff = {
@@ -137,6 +178,7 @@ def plan_milp(
     col_upper = [highspy.kHighsInf] * n_g
     col_cost = [0.0] * n_g
     roi_by_g: dict[str, float] = {}
+    hist_roi = _historical_profit_per_egp(state, active, products)
 
     for i, g in enumerate(active):
         if g["id"] in pinned:
@@ -149,21 +191,15 @@ def plan_milp(
             col_lower[i] = lo
             col_upper[i] = max(hi, lo)
         pv = prev_eff[g["id"]]
-        score_g = 0.0
-        roi_g = 0.0
-        for pid in g.get("product_ids", []):
-            par = est.get(pid, {})
-            kappa = float(par.get("kappa", 800.0))
-            a_coef = float(par.get("a", 10.0))
-            sat = 1.0 - math.exp(-pv / max(kappa, 1e-6))
-            score_g += a_coef * sat
-            r0 = float(par.get("r0", 0.12))
-            meta = products[pid]
-            gm = meta["price"] * (1.0 - meta["cod_fee_rate"]) - meta["unit_cost"]
-            margin = (1.0 - r0) * gm - meta["ship_cost"] - r0 * meta["refusal_cost"]
-            roi_g += click_units * margin * (1.0 / max(len(g.get("product_ids", [])), 1))
+        roi_est = adset_marginal_roi(
+            pv, g, active, matrix, est, products, SIZE_STOCKOUT_PENALTY
+        )
+        roi_hist = hist_roi.get(g["id"], roi_est)
+        roi_g = _EST_ROI_BLEND * roi_est + (1.0 - _EST_ROI_BLEND) * roi_hist
+        if roi_g < 0 and roi_hist > 0:
+            roi_g = 0.5 * roi_hist
         roi_by_g[g["id"]] = roi_g
-        col_cost[i] = 1.0 - max(score_g, 1e-6)
+        col_cost[i] = roi_g
 
     h = highspy.Highs()
     h.setOptionValue("output_flag", False)
@@ -194,8 +230,12 @@ def plan_milp(
     for pid in prod_ids:
         inv = float(sum(products[pid]["sizes"].values()))
         coeffs: list[tuple[int, float]] = []
-        for gi, w in _product_attribution(active, matrix, pid):
-            coeffs.append((gi, click_units * w))
+        for gi, g in enumerate(active):
+            ord_map = orders_per_egp_adset(
+                prev_eff[g["id"]], g, matrix, est, products, SIZE_STOCKOUT_PENALTY
+            )
+            if pid in ord_map and ord_map[pid] > 0:
+                coeffs.append((gi, ord_map[pid]))
         if coeffs:
             add_row(coeffs, 0.0, max(inv, 0.0))
 
@@ -233,21 +273,57 @@ def plan_milp(
         )
     _renorm(allocations, budget)
 
+    from core.baselines import plan_baseline_a
+
+    base_allocs = plan_baseline_a(state, c)["allocations"]
+    milp_spend = product_spend_from_adsets(
+        {a["ad_set_id"]: a["budget"] for a in allocations}, active, matrix
+    )
+    base_spend = product_spend_from_adsets(
+        {a["ad_set_id"]: a["budget"] for a in base_allocs}, active, matrix
+    )
+    milp_model_p = model_profit_for_allocation(milp_spend, products, est, {})
+    base_model_p = model_profit_for_allocation(base_spend, products, est, {})
+    if base_model_p > milp_model_p + 40.0:
+        allocations = [
+            {
+                **a,
+                "reason_code": "milp_safe_keep",
+                "reason_ar": reason_ar("keep_last_week"),
+            }
+            for a in base_allocs
+        ]
+
+    product_spend = product_spend_from_adsets(
+        {a["ad_set_id"]: a["budget"] for a in allocations}, active, matrix
+    )
+
     discounts = []
+    exp_profit = 0.0
     for pid in prod_ids:
-        chosen = 0.0
         meta = products[pid]
+        par = est.get(pid, {})
+        sf = core_stockout_factor(
+            meta["sizes"], meta.get("core_sizes", []), SIZE_STOCKOUT_PENALTY
+        )
+        chosen, code = pick_product_discount(
+            meta,
+            par,
+            product_spend.get(pid, 0.0),
+            sf,
+            float(max_disc) if max_disc is not None else None,
+            pid in no_disc,
+        )
         reason = (
             reason_ar("stale_discount", disc=chosen * 100, stale=meta["stale_value"])
-            if chosen
+            if code == "stale_discount"
             else reason_ar("no_discount")
         )
         discounts.append({"product_id": pid, "discount": chosen, "reason_ar": reason})
-
+        exp_profit += product_week_profit(
+            product_spend.get(pid, 0.0), meta, par, chosen, sf
+        )
     spend = sum(a["budget"] for a in allocations)
-    exp_profit = -spend
-    for a in allocations:
-        exp_profit += a["budget"] * roi_by_g.get(a["ad_set_id"], 0.0)
 
     return {
         "store_id": state["store_id"],

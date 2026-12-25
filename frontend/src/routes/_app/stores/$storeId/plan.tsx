@@ -57,7 +57,15 @@ function PlanPage() {
   })
 
   const exportCsv = () => {
-    window.open(api.exportAdsManagerUrl(storeId), "_blank")
+    const url = api.exportAdsManagerUrl(storeId)
+    if (url.startsWith("data:")) {
+      const anchor = document.createElement("a")
+      anchor.href = url
+      anchor.download = `ads-manager-${storeId}.csv`
+      anchor.click()
+      return
+    }
+    window.open(url, "_blank")
   }
 
   if (isLoading || !plan) {

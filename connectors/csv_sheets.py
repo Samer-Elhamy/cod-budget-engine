@@ -36,16 +36,16 @@ class CsvSheetsAdapter(StoreAdapter):
 
         if kind == "orders":
             for i, row in enumerate(rows, start=2):
-                bundle.orders.append(
-                    scrub_bundle(
-                        {
-                            "id": row["order_id"],
-                            "order_date": row["order_date"],
-                            "product_id": row["product_id"],
-                            "total": float(row.get("total") or 0),
-                        }
-                    )
-                )
+                order_row: dict[str, Any] = {
+                    "id": row["order_id"],
+                    "order_date": row["order_date"],
+                    "product_id": row["product_id"],
+                    "total": float(row.get("total") or 0),
+                }
+                for pii_key in ("customer_phone", "customer_name", "note", "shipping_address"):
+                    if row.get(pii_key):
+                        order_row[pii_key] = row[pii_key]
+                bundle.orders.append(scrub_bundle(order_row))
                 bundle.order_items.append(
                     scrub_bundle(
                         {

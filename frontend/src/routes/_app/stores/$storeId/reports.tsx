@@ -39,7 +39,12 @@ function ReportsPage() {
               </a>
             </Button>
             <Button asChild>
-              <a href={pdfUrl} download>
+              <a
+                href={pdfUrl}
+                download={`report-${month}.pdf`}
+                target="_blank"
+                rel="noreferrer"
+              >
                 تنزيل PDF
               </a>
             </Button>

@@ -18,6 +18,8 @@ except ImportError:  # pragma: no cover
 
 from scipy import optimize
 
+from core.profit_model import expected_weekly_orders
+
 
 CATEGORY_PRIORS: dict[str, dict[str, tuple[float, float]]] = {
     "tops": {"a": (12.0, 4.0), "eps": (1.3, 0.3)},
@@ -138,9 +140,25 @@ def _estimate_scipy_map(
         kappa = math.exp(log_kappa)
         kappa_r = math.exp(log_kappa_r)
         lam_guess = 0.55
-        adstock = xs + lam_guess * np.maximum(xs - np.roll(xs, 1), 0.0)
-        adstock[0] = xs[0]
-        pred_orders = b + a * (1.0 - np.exp(-adstock / max(kappa, 1e-3)))
+        pred_orders = np.array(
+            [
+                expected_weekly_orders(
+                    float(x),
+                    {
+                        "a": a,
+                        "b": b,
+                        "kappa": kappa,
+                        "lam": lam_guess,
+                        "eps": eps,
+                        "r0": r0,
+                        "rho": rho,
+                        "kappa_r": kappa_r,
+                    },
+                )
+                for x in xs
+            ],
+            dtype=float,
+        )
         refuse_pred = r0 + rho * (1.0 - np.exp(-xs / max(kappa_r, 1e-3)))
         refuse_pred = np.clip(refuse_pred, 0.01, 0.95)
         ll = np.sum((orders - pred_orders) ** 2) + np.sum((refuse_obs - refuse_pred) ** 2) * 20

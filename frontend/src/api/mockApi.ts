@@ -20,6 +20,15 @@ function authed(): void {
   }
 }
 
+const DEMO_ADS_MANAGER_CSV =
+  "ad_set_id,budget,change_pct\nas-dress-summer,8500,0.18\nas-wide-pants,6200,-0.21\n"
+
+function demoMonthlyReportHtml(month: string): string {
+  return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"/><title>تقرير ${month}</title></head><body><h1>تقرير شهري تجريبي — ${month}</h1><p>الربح بعد الرفض والشحن: ٤٨٬٢٠٠ جنيه</p><p>محرك ميزانية COD · عرض تجريبي</p></body></html>`
+}
+
+const DEMO_MONTHLY_REPORT_PDF_B64 = btoa("%PDF-1.4 mock monthly report")
+
 export const mockApi: typeof httpApi = {
   async health() {
     return { status: "ok" }
@@ -104,7 +113,7 @@ export const mockApi: typeof httpApi = {
   },
 
   exportAdsManagerUrl(_storeId) {
-    return "#mock-ads-export"
+    return `data:text/csv;charset=utf-8,${encodeURIComponent(DEMO_ADS_MANAGER_CSV)}`
   },
 
   async postMessage() {
@@ -151,9 +160,11 @@ export const mockApi: typeof httpApi = {
     return { ...DEMO_EXPERIMENTS, updated_at: new Date().toISOString() }
   },
 
-  monthlyReportUrl(_storeId, _month, format) {
-    if (format === "pdf") return "#mock-pdf"
-    return "#mock-html"
+  monthlyReportUrl(_storeId, month, format) {
+    if (format === "pdf") {
+      return `data:application/pdf;base64,${DEMO_MONTHLY_REPORT_PDF_B64}`
+    }
+    return `data:text/html;charset=utf-8,${encodeURIComponent(demoMonthlyReportHtml(month))}`
   },
 
   async getSystemStatus() {

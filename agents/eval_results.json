@@ -80,7 +80,7 @@
           "stock_out"
         ],
         "hit_known_recall": true,
-        "cost_usd": 2.4100000000000003e-05
+        "cost_usd": 3.820000000000001e-06
       },
       {
         "fixture": "creative_fatigue_roas",
@@ -123,7 +123,7 @@
         "cost_usd": 0.0
       }
     ],
-    "note": "Fake provider emits rule-style cause_ids; recall uses S_TO_KNOWN map — not full sim-id alignment."
+    "note": "Fake provider emits rule-style cause_ids; recall uses S_TO_KNOWN map - not full sim-id alignment."
   },
   "known_causes_literal_id_score": {
     "note": "Direct sim-id match; D0 emits rule ids so expect low unless team mode.",
