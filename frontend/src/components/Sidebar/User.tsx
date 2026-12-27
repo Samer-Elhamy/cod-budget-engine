@@ -42,7 +42,7 @@ function UserInfo({ fullName, email }: UserInfoProps) {
 
 export function User({ user }: { user: any }) {
   const { logout } = useAuth()
-  const { isMobile, setOpenMobile } = useSidebar()
+  const { isMobile } = useSidebar()
 
   if (!user) return null
   const handleLogout = async () => {
