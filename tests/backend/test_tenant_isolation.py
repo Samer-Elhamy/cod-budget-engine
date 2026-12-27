@@ -11,54 +11,49 @@ from backend.app.models import Store, StoreMembership, Tenant, UserCreate, UserR
 
 
 def test_user_cannot_access_other_store() -> None:
-    engine = create_engine(
+    test_engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
     from sqlmodel import SQLModel
+    SQLModel.metadata.create_all(test_engine)
 
-    SQLModel.metadata.create_all(engine)
-
-    def _db():
-        with Session(engine) as session:
+    def override_db():
+        with Session(test_engine) as session:
             yield session
 
-    app.dependency_overrides[get_db] = _db
-    with Session(engine) as session:
-        t1 = Tenant(name="t1", slug="t1")
-        t2 = Tenant(name="t2", slug="t2")
-        session.add(t1)
-        session.add(t2)
+    app.dependency_overrides[get_db] = override_db
+    with Session(test_engine) as session:
+        tenant_a = Tenant(name="tenant-a", slug="tenant-a")
+        tenant_b = Tenant(name="tenant-b", slug="tenant-b")
+        session.add_all([tenant_a, tenant_b])
         session.commit()
-        session.refresh(t1)
-        session.refresh(t2)
-        s1 = Store(tenant_id=t1.id, name="s1", slug="s1")
-        s2 = Store(tenant_id=t2.id, name="s2", slug="s2")
-        session.add(s1)
-        session.add(s2)
+        session.refresh(tenant_a)
+        session.refresh(tenant_b)
+        store_a = Store(tenant_id=tenant_a.id, name="store-a", slug="store-a")
+        store_b = Store(tenant_id=tenant_b.id, name="store-b", slug="store-b")
+        session.add_all([store_a, store_b])
         session.commit()
-        session.refresh(s1)
-        session.refresh(s2)
+        session.refresh(store_a)
+        session.refresh(store_b)
         user = crud.create_user(
             session,
-            UserCreate(email="u1@example.com", password="password1234", role=UserRole.store_owner),
+            UserCreate(email="tenant-a@example.com", password="password1234", role=UserRole.store_owner),
         )
-        session.add(
-            StoreMembership(tenant_id=t1.id, store_id=s1.id, user_id=user.id, role=UserRole.store_owner)
-        )
+        session.add(StoreMembership(
+            tenant_id=tenant_a.id, store_id=store_a.id,
+            user_id=user.id, role=UserRole.store_owner,
+        ))
         session.commit()
-        s1_id = str(s1.id)
-        s2_id = str(s2.id)
+        store_a_id, store_b_id = str(store_a.id), str(store_b.id)
 
-    client = TestClient(app)
-    token = client.post(
-        "/api/v1/login/access-token",
-        data={"username": "u1@example.com", "password": "password1234"},
-    ).json()["access_token"]
-    headers = {"Authorization": f"Bearer {token}"}
-    ok = client.get(f"/api/v1/stores/{s1_id}/dashboard", headers=headers)
-    assert ok.status_code == 200
-    forbidden = client.get(f"/api/v1/stores/{s2_id}/dashboard", headers=headers)
-    assert forbidden.status_code == 403
+    with TestClient(app) as test_client:
+        token = test_client.post(
+            "/api/v1/login/access-token",
+            data={"username": "tenant-a@example.com", "password": "password1234"},
+        ).json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
+        assert test_client.get(f"/api/v1/stores/{store_a_id}/dashboard", headers=headers).status_code == 200
+        assert test_client.get(f"/api/v1/stores/{store_b_id}/dashboard", headers=headers).status_code == 404
     app.dependency_overrides.clear()

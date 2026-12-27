@@ -1,4 +1,4 @@
-"""initial schema
+"""Create the SQLModel schema.
 
 Revision ID: 001_initial
 Revises:
@@ -6,9 +6,10 @@ Revises:
 
 from typing import Sequence, Union
 
-import sqlalchemy as sa
-import sqlmodel
 from alembic import op
+from sqlmodel import SQLModel
+
+from backend.app import models  # noqa: F401 — register all table models
 
 revision: str = "001_initial"
 down_revision: Union[str, None] = None
@@ -17,11 +18,8 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    # Tables created via SQLModel metadata in dev/tests; migration hook for CI postgres.
-    bind = op.get_bind()
-    if bind.dialect.name == "postgresql":
-        pass
+    SQLModel.metadata.create_all(bind=op.get_bind())
 
 
 def downgrade() -> None:
-    pass
+    SQLModel.metadata.drop_all(bind=op.get_bind())

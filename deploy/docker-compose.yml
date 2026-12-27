@@ -5,37 +5,73 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-cod}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
       POSTGRES_DB: ${POSTGRES_DB:-cod_budget}
+      APP_DB_USER: ${APP_DB_USER:-cod_app}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD}
     volumes:
       - pgdata:/var/lib/postgresql/data
-    ports:
-      - "5432:5432"
+      - ./init-db:/docker-entrypoint-initdb.d:ro
+    ports: ["5432:5432"]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U cod -d cod_budget"]
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 5s
       timeout: 5s
       retries: 10
 
+  db_init:
+    image: postgres:16-alpine
+    entrypoint: ["/bin/sh", "/scripts/01-create-runtime-role.sh"]
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+      POSTGRES_USER: ${POSTGRES_USER:-cod}
+      POSTGRES_DB: ${POSTGRES_DB:-cod_budget}
+      APP_DB_USER: ${APP_DB_USER:-cod_app}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD}
+    volumes:
+      - ./init-db:/scripts:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
   redis:
     image: redis:7-alpine
-    ports:
-      - "6379:6379"
+    ports: ["6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
 
   backend:
     build:
       context: ..
       dockerfile: deploy/backend.Dockerfile
     environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-cod}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-cod_budget}
-      REDIS_URL: redis://redis:6379/0
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      DATABASE_URL: postgresql+psycopg://${APP_DB_USER:-cod_app}:${APP_DB_PASSWORD}@db:5432/${POSTGRES_DB:-cod_budget}
+      MIGRATION_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-cod}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-cod_budget}
+      APP_DB_ROLE: ${APP_DB_USER:-cod_app}
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      CELERY_TASK_ALWAYS_EAGER: "false"
+      ALLOW_DEMO_DATA: "false"
       SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost,http://localhost:5173}
+      CONNECTOR_CREDENTIALS_KEY: ${CONNECTOR_CREDENTIALS_KEY:?set CONNECTOR_CREDENTIALS_KEY}
+      FRONTEND_HOST: ${FRONTEND_HOST:-http://localhost:8080}
     depends_on:
-      db:
-        condition: service_healthy
+      db_init:
+        condition: service_completed_successfully
       redis:
-        condition: service_started
-    ports:
-      - "8000:8000"
+        condition: service_healthy
+    ports: ["8000:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
 
   celery_worker:
     build:
@@ -43,12 +79,20 @@ services:
       dockerfile: deploy/backend.Dockerfile
     command: celery -A backend.app.worker worker -l info
     environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-cod}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-cod_budget}
-      REDIS_URL: redis://redis:6379/0
-      SECRET_KEY: ${SECRET_KEY}
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      DATABASE_URL: postgresql+psycopg://${APP_DB_USER:-cod_app}:${APP_DB_PASSWORD}@db:5432/${POSTGRES_DB:-cod_budget}
+      APP_DB_ROLE: ${APP_DB_USER:-cod_app}
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      CELERY_TASK_ALWAYS_EAGER: "false"
+      ALLOW_DEMO_DATA: "false"
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY}
+      CONNECTOR_CREDENTIALS_KEY: ${CONNECTOR_CREDENTIALS_KEY:?set CONNECTOR_CREDENTIALS_KEY}
     depends_on:
-      - backend
-      - redis
+      backend:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
 
   celery_beat:
     build:
@@ -56,11 +100,20 @@ services:
       dockerfile: deploy/backend.Dockerfile
     command: celery -A backend.app.worker beat -l info
     environment:
-      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-cod}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-cod_budget}
-      REDIS_URL: redis://redis:6379/0
-      SECRET_KEY: ${SECRET_KEY}
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      DATABASE_URL: postgresql+psycopg://${APP_DB_USER:-cod_app}:${APP_DB_PASSWORD}@db:5432/${POSTGRES_DB:-cod_budget}
+      APP_DB_ROLE: ${APP_DB_USER:-cod_app}
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/1
+      CELERY_TASK_ALWAYS_EAGER: "false"
+      ALLOW_DEMO_DATA: "false"
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY}
+      CONNECTOR_CREDENTIALS_KEY: ${CONNECTOR_CREDENTIALS_KEY:?set CONNECTOR_CREDENTIALS_KEY}
     depends_on:
-      - celery_worker
+      backend:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
 
   frontend:
     build:
@@ -69,16 +122,15 @@ services:
       args:
         VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
         VITE_MOCK: ${VITE_MOCK:-0}
-    ports:
-      - "8080:80"
+    ports: ["8080:80"]
     depends_on:
-      - backend
+      backend:
+        condition: service_healthy
 
   ollama:
     image: ollama/ollama:latest
     profiles: ["ollama"]
-    ports:
-      - "11434:11434"
+    ports: ["11434:11434"]
     volumes:
       - ollama:/root/.ollama
 

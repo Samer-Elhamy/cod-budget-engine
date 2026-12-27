@@ -27,14 +27,35 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v5
-      - name: Sync & test
+      - name: Create non-superuser application role
         env:
-          DATABASE_URL: postgresql+psycopg://cod:test@localhost:5432/cod_budget
-          REDIS_URL: redis://localhost:6379/0
-          SECRET_KEY: ci-secret-key
+          PGPASSWORD: test
         run: |
-          uv sync --all-groups
-          uv run pytest tests tests/redteam -q --tb=short || uv run pytest tests -q --tb=short
+          psql -h localhost -U cod -d cod_budget -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE cod_app LOGIN PASSWORD 'app_test' NOSUPERUSER NOBYPASSRLS;
+          GRANT CONNECT ON DATABASE cod_budget TO cod_app;
+          GRANT USAGE ON SCHEMA public TO cod_app;
+          SQL
+      - name: Sync dependencies
+        run: uv sync --all-groups
+      - name: Apply production migrations
+        env:
+          DATABASE_URL: postgresql+psycopg://cod_app:app_test@localhost:5432/cod_budget
+          MIGRATION_DATABASE_URL: postgresql+psycopg://cod:test@localhost:5432/cod_budget
+          APP_DB_ROLE: cod_app
+          SECRET_KEY: ci-secret-key-for-tests-at-least-32-bytes-long
+        run: uv run alembic upgrade head
+      - name: Run backend and integration tests
+        env:
+          DATABASE_URL: postgresql+psycopg://cod_app:app_test@localhost:5432/cod_budget
+          MIGRATION_DATABASE_URL: postgresql+psycopg://cod:test@localhost:5432/cod_budget
+          APP_DB_ROLE: cod_app
+          REDIS_URL: redis://localhost:6379/0
+          SECRET_KEY: ci-secret-key-for-tests-at-least-32-bytes-long
+          CONNECTOR_CREDENTIALS_KEY: ci-connector-key-32-chars-minimum
+          CELERY_TASK_ALWAYS_EAGER: "true"
+          ALLOW_DEMO_DATA: "true"
+        run: uv run pytest tests -q --tb=short
 
   frontend:
     runs-on: ubuntu-latest
@@ -51,6 +72,7 @@ jobs:
           VITE_MOCK: "1"
           VITE_API_URL: ""
       - run: bun run typecheck
+
   prompt-freeze-cross-platform:
     name: Prompt freeze (${{ matrix.os }})
     strategy:
