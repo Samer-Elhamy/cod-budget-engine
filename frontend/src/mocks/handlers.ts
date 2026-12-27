@@ -10,6 +10,7 @@ import {
   DEMO_USER,
   getPlan,
   recommendations,
+  updateRecommendationStatus,
   setPlan,
 } from "./data"
 
@@ -123,19 +124,13 @@ export const handlers = [
 
   http.post(`${API}/recommendations/:rid/approve`, ({ params }) => {
     const rid = params.rid as string
-    recommendations = recommendations.map((r) =>
-      r.id === rid ? { ...r, status: "approved" as const } : r,
-    )
-    const rec = recommendations.find((r) => r.id === rid)
+    const rec = updateRecommendationStatus(rid, "approved")
     return HttpResponse.json(rec ?? { id: rid, status: "approved" })
   }),
 
   http.post(`${API}/recommendations/:rid/reject`, ({ params }) => {
     const rid = params.rid as string
-    recommendations = recommendations.map((r) =>
-      r.id === rid ? { ...r, status: "rejected" as const } : r,
-    )
-    const rec = recommendations.find((r) => r.id === rid)
+    const rec = updateRecommendationStatus(rid, "rejected")
     return HttpResponse.json(rec ?? { id: rid, status: "rejected" })
   }),
 

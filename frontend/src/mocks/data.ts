@@ -136,6 +136,18 @@ export let recommendations: Recommendation[] = [
   },
 ]
 
+export function updateRecommendationStatus(
+  id: string,
+  status: "approved" | "rejected",
+): Recommendation | undefined {
+  const index = recommendations.findIndex((recommendation) => recommendation.id === id)
+  if (index === -1) {
+    return undefined
+  }
+  recommendations[index] = { ...recommendations[index], status }
+  return recommendations[index]
+}
+
 export const DEMO_CHANGELOG: ChangelogEntry[] = [
   {
     id: "cl-1",
