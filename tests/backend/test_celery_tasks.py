@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import uuid
+
 from sqlmodel import Session, SQLModel, create_engine, select
 from sqlmodel.pool import StaticPool
 
@@ -85,14 +87,14 @@ def test_connector_sync_and_monthly_report_tasks_execute_and_persist(
 
     with Session(test_engine) as session:
         snapshot = session.exec(
-            select(StoreDataSnapshot).where(StoreDataSnapshot.store_id == store_id)
+            select(StoreDataSnapshot).where(StoreDataSnapshot.store_id == uuid.UUID(store_id))
         ).first()
         assert snapshot is not None
         assert snapshot.payload["orders"][0]["id"] == "CELERY-ORDER-1"
 
         audit = session.exec(
             select(AuditLog).where(
-                AuditLog.store_id == store_id,
+                AuditLog.store_id == uuid.UUID(store_id),
                 AuditLog.action == "connector.sync",
             )
         ).first()
