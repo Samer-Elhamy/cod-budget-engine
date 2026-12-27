@@ -43,7 +43,7 @@ function LandingPage() {
     <div className="min-h-screen bg-gradient-to-b from-slate-50 via-white to-teal-50/40">
       <header className="border-b bg-white/80 backdrop-blur sticky top-0 z-20">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-4">
-          <motionlessLogo />
+          <MotionlessLogo />
           <nav className="flex items-center gap-2">
             <Button variant="ghost" asChild>
               <a href={wa} target="_blank" rel="noreferrer">
@@ -190,7 +190,7 @@ function LandingPage() {
   )
 }
 
-function motionlessLogo() {
+function MotionlessLogo() {
   return (
     <div className="font-bold text-teal-800 text-lg">محرك ميزانية COD</div>
   )

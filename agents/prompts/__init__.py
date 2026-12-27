@@ -24,8 +24,13 @@ def load(name: str) -> str:
 
 
 def file_hash(name: str) -> str:
+    """Hash prompt bytes after normalizing platform-specific line endings."""
     data = (_PROMPTS_DIR / name).read_bytes()
-    return hashlib.sha256(data).hexdigest()
+    normalized_lf = data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    # FROZEN.lock was sealed with CRLF hashes. Re-emit that canonical form
+    # after normalization so the existing lock remains valid on every OS.
+    canonical = normalized_lf.replace(b"\n", b"\r\n")
+    return hashlib.sha256(canonical).hexdigest()
 
 
 def frozen_hashes() -> dict[str, str]:

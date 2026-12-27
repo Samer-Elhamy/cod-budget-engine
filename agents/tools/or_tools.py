@@ -35,6 +35,13 @@ def _is_finite_num(val: Any) -> bool:
     return isinstance(val, (int, float)) and not isinstance(val, bool) and math.isfinite(float(val))
 
 
+def _first_finite(*values: Any) -> Any:
+    for val in values:
+        if _is_finite_num(val):
+            return val
+    return None
+
+
 def _derive_from_history(state: dict[str, Any]) -> tuple[dict[str, float | None], dict[str, str]]:
     """Derive KPIs strictly from ``state['history']`` (never cause IDs or sim config).
 
@@ -126,7 +133,12 @@ def metrics_summary_with_notes(state: dict[str, Any]) -> tuple[dict[str, Any], d
     out: dict[str, Any] = {
         "profit_week": summary.get("profit_week", last.get("profit")),
         "profit_prev": summary.get("profit_prev"),
-        "reject_rate": summary.get("reject_rate", last.get("reject_rate")),
+        "reject_rate": _first_finite(
+            summary.get("reject_rate"),
+            summary.get("refusal_rate"),
+            last.get("reject_rate"),
+            last.get("refusal_rate"),
+        ),
         "spend": summary.get("spend", last.get("spend")),
         "roas": summary.get("roas", last.get("roas")),
         "cash_collected": summary.get("cash_collected", last.get("cash")),

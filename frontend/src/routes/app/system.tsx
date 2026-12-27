@@ -23,7 +23,7 @@ import {
 import { useState } from "react"
 import { toast } from "sonner"
 
-export const Route = createFileRoute("/_app/system")({
+export const Route = createFileRoute("/app/system")({
   component: SystemPage,
 })
 
@@ -88,7 +88,7 @@ function SystemPage() {
             <CardTitle>أعلام الأدمن</CardTitle>
           </CardHeader>
           <CardContent className="grid gap-4 max-w-md">
-            <motionlessField label="ENGINE">
+            <MotionlessField label="ENGINE">
               <Select
                 value={current.ENGINE}
                 onValueChange={(v) =>
@@ -106,8 +106,8 @@ function SystemPage() {
                   <SelectItem value="milp">MILP</SelectItem>
                 </SelectContent>
               </Select>
-            </motionlessField>
-            <motionlessField label="TEAM">
+            </MotionlessField>
+            <MotionlessField label="TEAM">
               <Select
                 value={current.TEAM}
                 onValueChange={(v) =>
@@ -123,7 +123,7 @@ function SystemPage() {
                   <SelectItem value="s_plus">S+</SelectItem>
                 </SelectContent>
               </Select>
-            </motionlessField>
+            </MotionlessField>
             <Button onClick={() => save.mutate(current)}>حفظ</Button>
           </CardContent>
         </Card>
@@ -132,7 +132,7 @@ function SystemPage() {
   )
 }
 
-function motionlessField({
+function MotionlessField({
   label,
   children,
 }: {

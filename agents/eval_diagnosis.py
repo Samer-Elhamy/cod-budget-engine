@@ -48,6 +48,24 @@ LOCKED_SNAPSHOT_WEEKS: dict[str, int] = {
     CONTROL_CASE_ID: 6,          # neutral mid-horizon control week
 }
 
+D0_DIAGNOSIS_LABELS: tuple[str, ...] = (
+    "reject_rate_up",
+    "profit_drop",
+    "low_roas",
+    "cash_pressure",
+    "unknown",
+)
+
+TAXONOMY_WARNING: dict[str, str] = {
+    "strict_status": "not_comparable_without_validated_mapping",
+    "reason": (
+        "Simulator root-cause IDs and D0 metric-symptom IDs use different "
+        "taxonomies. A validated cause-to-symptom mapping and scenario "
+        "fixtures are required before treating strict exact-ID scores as "
+        "root-cause accuracy; proxy mappings are kept separate."
+    ),
+}
+
 # Documented read-only symptom-level proxy map (does NOT alter d0.py).
 # Coarse/ambiguous symptoms (profit_drop, low_roas, cash_pressure, unknown)
 # are intentionally left unmapped (None) so accuracy is never inflated.
@@ -394,6 +412,8 @@ def run_mock_evaluation(
         "known_causes_count": len(known),
         "includes_no_cause_control": True,
         "locked_snapshot_weeks": dict(LOCKED_SNAPSHOT_WEEKS),
+        "d0_diagnosis_labels": list(D0_DIAGNOSIS_LABELS),
+        "taxonomy_warning": dict(TAXONOMY_WARNING),
         "d0_proxy_cause_map": dict(D0_PROXY_CAUSE_MAP),
         "seeds": list(seeds),
         "modes": list(modes),

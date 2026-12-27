@@ -9,7 +9,7 @@ import {
 } from "@/components/ui/sidebar"
 import { isLoggedIn } from "@/hooks/useAuth"
 
-export const Route = createFileRoute("/_app")({
+export const Route = createFileRoute("/app")({
   beforeLoad: () => {
     if (!isLoggedIn()) throw redirect({ to: "/login" })
   },

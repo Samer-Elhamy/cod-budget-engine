@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 
-export const Route = createFileRoute("/_app/stores/$storeId/reports")({
+export const Route = createFileRoute("/app/stores/$storeId/reports")({
   component: ReportsPage,
 })
 
@@ -32,7 +32,7 @@ function ReportsPage() {
               dir="ltr"
             />
           </div>
-          <motionlessBtns>
+          <MotionlessBtns>
             <Button asChild variant="outline">
               <a href={htmlUrl} target="_blank" rel="noreferrer">
                 عرض HTML
@@ -43,13 +43,13 @@ function ReportsPage() {
                 تنزيل PDF
               </a>
             </Button>
-          </motionlessBtns>
+          </MotionlessBtns>
         </CardContent>
       </Card>
     </div>
   )
 }
 
-function motionlessBtns({ children }: { children: React.ReactNode }) {
+function MotionlessBtns({ children }: { children: React.ReactNode }) {
   return <div className="flex gap-2">{children}</div>
 }

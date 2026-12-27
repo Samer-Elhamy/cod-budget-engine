@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import ast
 import json
 from pathlib import Path
 from unittest.mock import patch
@@ -230,3 +231,58 @@ def test_critic_reject_parse_fail_and_exception_accounting() -> None:
     summary = eval_diagnosis._summarize_mode("s", [row_err])
     assert summary["runs_total"] == 1
     assert summary["exception_rate"] == 1.0
+
+
+def test_metrics_summary_refusal_rate_alias_and_bool_guard() -> None:
+    # Explicit refusal_rate alias works when reject_rate is absent or invalid (None/bool/NaN).
+    out_summary = metrics_summary({"summary": {"reject_rate": None, "refusal_rate": 0.37}})
+    assert out_summary["reject_rate"] == 0.37
+
+    out_bool = metrics_summary({"summary": {"reject_rate": True, "refusal_rate": 0.41}})
+    assert out_bool["reject_rate"] == 0.41
+
+    out_nan = metrics_summary({"weekly_totals": [{"reject_rate": float("nan"), "refusal_rate": 0.29}]})
+    assert out_nan["reject_rate"] == 0.29
+
+    # Valid reject_rate takes precedence over refusal_rate.
+    out_pref = metrics_summary({"summary": {"reject_rate": 0.12, "refusal_rate": 0.55}})
+    assert out_pref["reject_rate"] == 0.12
+
+    # Invalid refusal_rate falls back cleanly to history-derived reject_rate.
+    out_hist = metrics_summary(
+        {
+            "summary": {"refusal_rate": True},
+            "history": [{"week_start": "2025-01-13", "delivered": 6, "refused": 4}],
+        }
+    )
+    assert out_hist["reject_rate"] == 0.4
+
+
+def test_mock_report_includes_taxonomy_warning_without_disabling_evaluation() -> None:
+    # Verify statically that agents/eval_diagnosis.py neither imports nor calls load_sealed_causes.
+    tree = ast.parse(Path(eval_diagnosis.__file__).read_text(encoding="utf-8"))
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom):
+            assert all(alias.name != "load_sealed_causes" for alias in node.names)
+        elif isinstance(node, ast.Import):
+            assert all(alias.name != "load_sealed_causes" for alias in node.names)
+        elif isinstance(node, ast.Name):
+            assert node.id != "load_sealed_causes"
+        elif isinstance(node, ast.Attribute):
+            assert node.attr != "load_sealed_causes"
+
+    report = eval_diagnosis.run_mock_evaluation(seeds=[42], modes=["d0"])
+    assert report["execution_mode"] == "MOCK"
+    assert report["d0_diagnosis_labels"] == [
+        "reject_rate_up",
+        "profit_drop",
+        "low_roas",
+        "cash_pressure",
+        "unknown",
+    ]
+    warning = report["taxonomy_warning"]
+    assert warning["strict_status"] == "not_comparable_without_validated_mapping"
+    assert "different" in warning["reason"]
+    # Reproducible known-cause evaluation remains active (not replaced by smoke-only output).
+    assert report["metrics_by_mode"]["d0"]["accuracy_status"] == "EVALUABLE_D0_RULES"
+    assert report["metrics_by_mode"]["d0"]["runs_total"] == 7

@@ -12,6 +12,7 @@ export interface UserMe {
   full_name: string | null
   role: UserRole
   is_active: boolean
+  is_superuser: boolean
   stores: StoreMembership[]
 }
 

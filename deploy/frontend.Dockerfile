@@ -1,12 +1,13 @@
-FROM node:24-alpine AS build
+FROM oven/bun:1 AS build
+WORKDIR /app
+COPY frontend/package.json ./frontend/package.json
 WORKDIR /app/frontend
-COPY frontend/package.json frontend/package-lock.json* ./
-RUN npm ci
-COPY frontend ./
+RUN bun install --no-save
+COPY frontend/ ./
 ARG VITE_API_URL=http://localhost:8000
 ARG VITE_MOCK=0
 ENV VITE_API_URL=$VITE_API_URL VITE_MOCK=$VITE_MOCK
-RUN npm run build
+RUN bun run build
 
 FROM nginx:1.27-alpine
 COPY deploy/nginx.conf /etc/nginx/conf.d/default.conf

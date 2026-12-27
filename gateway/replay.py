@@ -14,8 +14,17 @@ class ReplayStore:
         self.base = Path(base_dir)
         self.base.mkdir(parents=True, exist_ok=True)
 
-    def replay_id(self, messages: list[dict[str, Any]], model: str) -> str:
-        payload = json.dumps({"messages": messages, "model": model}, sort_keys=True)
+    def replay_id(
+        self,
+        messages: list[dict[str, Any]],
+        model: str,
+        tenant_id: str | None = None,
+    ) -> str:
+        payload = {"messages": messages, "model": model}
+        tenant = tenant_id or "default"
+        if tenant != "default":
+            payload["tenant_id"] = tenant
+        payload = json.dumps(payload, sort_keys=True)
         return hashlib.sha256(payload.encode()).hexdigest()[:16]
 
     def record_path(self, replay_id: str) -> Path:
