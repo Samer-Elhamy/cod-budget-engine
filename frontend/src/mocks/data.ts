@@ -16,6 +16,7 @@ export const DEMO_USER: UserMe = {
   full_name: "أحمد المنشاوي",
   role: "media_buyer",
   is_active: true,
+  is_superuser: false,
   stores: [
     { store_id: "store-cairo-1", store_name: "ستايل كايرو", role: "media_buyer" },
     { store_id: "store-alex-2", store_name: "أزياء الإسكندرية", role: "media_buyer" },

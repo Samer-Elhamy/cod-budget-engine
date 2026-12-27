@@ -34,7 +34,7 @@ function AskPage() {
       <h1 className="text-2xl font-bold">اسأل الفريق</h1>
       <Card>
         <CardContent className="pt-6 space-y-4">
-          <motionlessField label="نوع الطلب">
+          <MotionlessField label="نوع الطلب">
             <Select
               value={kind}
               onValueChange={(v) => setKind(v as "diagnosis" | "creative")}
@@ -47,10 +47,10 @@ function AskPage() {
                 <SelectItem value="creative">إبداع</SelectItem>
               </SelectContent>
             </Select>
-          </motionlessField>
-          <motionlessField label="سؤالك">
+          </MotionlessField>
+          <MotionlessField label="سؤالك">
             <Textarea value={question} onChange={(e) => setQuestion(e.target.value)} rows={4} />
-          </motionlessField>
+          </MotionlessField>
           <Button onClick={() => mutation.mutate()} disabled={mutation.isPending}>
             إرسال
           </Button>
@@ -109,7 +109,7 @@ function AskPage() {
   )
 }
 
-function motionlessField({
+function MotionlessField({
   label,
   children,
 }: {

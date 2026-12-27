@@ -92,7 +92,7 @@ function UploadPage() {
               ))}
             </SelectContent>
           </Select>
-          <motionlessRow>
+          <MotionlessRow>
             <Button type="button" variant="outline" onClick={downloadTemplate}>
               تنزيل قالب
             </Button>
@@ -109,7 +109,7 @@ function UploadPage() {
             >
               رفع وتحقق
             </Button>
-          </motionlessRow>
+          </MotionlessRow>
         </CardContent>
       </Card>
 
@@ -150,7 +150,7 @@ function UploadPage() {
   )
 }
 
-function motionlessRow({ children }: { children: React.ReactNode }) {
+function MotionlessRow({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-center gap-3">{children}</div>
   )

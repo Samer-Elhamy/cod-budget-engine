@@ -67,7 +67,7 @@ function ExperimentsPage() {
         </CardContent>
       </Card>
 
-      <motionlessGrid>
+      <MotionlessGrid>
         <Card>
           <CardHeader>
             <CardTitle>منحنى باريتو</CardTitle>
@@ -92,11 +92,11 @@ function ExperimentsPage() {
             />
           </CardContent>
         </Card>
-      </motionlessGrid>
+      </MotionlessGrid>
     </div>
   )
 }
 
-function motionlessGrid({ children }: { children: React.ReactNode }) {
+function MotionlessGrid({ children }: { children: React.ReactNode }) {
   return <div className="grid gap-4 lg:grid-cols-2">{children}</div>
 }
