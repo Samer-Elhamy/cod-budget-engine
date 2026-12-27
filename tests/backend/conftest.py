@@ -9,7 +9,7 @@ from sqlmodel import Session, SQLModel, create_engine
 from sqlmodel.pool import StaticPool
 
 os.environ.setdefault("DATABASE_URL", "sqlite://")
-os.environ.setdefault("SECRET_KEY", "test-secret-key")
+os.environ.setdefault("SECRET_KEY", "test-secret-key-for-unit-tests-32-bytes-minimum")
 os.environ.setdefault("CONNECTOR_CREDENTIALS_KEY", "test-connector-key-32-chars-min!!!")
 os.environ.setdefault("CELERY_TASK_ALWAYS_EAGER", "true")
 os.environ.setdefault("ALLOW_DEMO_DATA", "true")
@@ -21,6 +21,43 @@ from backend.app.main import app  # noqa: E402
 from backend.app.models import (  # noqa: E402
     FeatureFlag, Store, StoreMembership, StoreStateCache, Tenant, UserCreate, UserRole,
 )
+
+
+def _deterministic_demo_state() -> dict:
+    """Keep the fixture's prior weekly spend aligned with its weekly budget."""
+    state = demo_store(seed=42, weeks=12)
+    products = state.get("products") or []
+    ad_sets = state.get("ad_sets") or []
+    if not products or not ad_sets:
+        return state
+
+    share = 8000.0 / len(ad_sets)
+    history = []
+    for index, ad_set in enumerate(ad_sets):
+        ad_set["status"] = "active"
+        ad_set["spend_last_week"] = share
+        product_ids = ad_set.get("product_ids") or [products[index % len(products)]["id"]]
+        product_id = str(product_ids[0])
+        product = next((item for item in products if str(item["id"]) == product_id), products[index % len(products)])
+        sizes = product.get("sizes") or {}
+        size_sales = {str(size): 1 for size in sizes}
+        history.append({
+            "week_start": "2026-12-14",
+            "product_id": product_id,
+            "ad_set_id": str(ad_set["id"]),
+            "spend": share,
+            "impressions": 1000,
+            "clicks": 100,
+            "orders": 10,
+            "delivered": 8,
+            "refused": 2,
+            "returned": 0,
+            "revenue": share,
+            "size_sales": size_sales,
+        })
+    state["budget_weekly"] = 8000.0
+    state["history"] = history
+    return state
 
 
 @pytest.fixture()
@@ -81,7 +118,11 @@ def client() -> Generator[TestClient, None, None]:
             StoreMembership(tenant_id=tenant.id, store_id=store.id, user_id=owner.id, role=UserRole.store_owner),
             StoreMembership(tenant_id=tenant.id, store_id=store.id, user_id=operator.id, role=UserRole.operator),
             StoreMembership(tenant_id=tenant.id, store_id=store.id, user_id=buyer.id, role=UserRole.media_buyer),
-            StoreStateCache(tenant_id=tenant.id, store_id=store.id, state=demo_store()),
+            StoreStateCache(
+                tenant_id=tenant.id,
+                store_id=store.id,
+                state=_deterministic_demo_state(),
+            ),
         ])
         session.commit()
 

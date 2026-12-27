@@ -8,7 +8,7 @@ from fastapi import HTTPException
 from sqlmodel import Session, select
 
 from backend.app.core.config import settings
-from backend.app.models import Store, StoreDataSnapshot, StoreStateCache
+from backend.app.models import Store, StoreDataSnapshot, StoreStateCache, WeeklyPlan
 
 
 def _week_start(d: date | None = None) -> str:

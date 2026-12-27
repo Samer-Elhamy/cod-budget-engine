@@ -34,33 +34,41 @@ def test_postgres_rls_denies_cross_tenant_reads_and_writes_and_audit_mutation() 
         hashed_password="test-hash",
         role=UserRole.store_owner,
     )
-    store_a = Store(tenant_id=tenant_a.id, name="A", slug=f"rls-store-a-{uuid.uuid4().hex[:8]}")
-    store_b = Store(tenant_id=tenant_b.id, name="B", slug=f"rls-store-b-{uuid.uuid4().hex[:8]}")
-    rec_a = Recommendation(
-        tenant_id=tenant_a.id, store_id=store_a.id, week_start="2026-12-21",
-        ad_set_id="A-1", status=RecommendationStatus.pending, payload={"budget": 10},
-    )
-    rec_b = Recommendation(
-        tenant_id=tenant_b.id, store_id=store_b.id, week_start="2026-12-21",
-        ad_set_id="B-1", status=RecommendationStatus.pending, payload={"budget": 20},
-    )
-    audit = AuditLog(
-        tenant_id=tenant_a.id, store_id=store_a.id, user_id=user_a.id,
-        action="test.insert", resource_type="test", resource_id="rls-test",
-    )
-    changelog = ChangelogEntry(
-        tenant_id=tenant_a.id, store_id=store_a.id, user_id=user_a.id,
-        action="test.insert", summary_ar="سجل اختبار", details={"immutable": True},
-    )
 
-    # Trusted provisioning identity creates isolated test fixtures.
+    # Trusted provisioning identity creates fixtures in FK order.
     with Session(engine) as session:
         session.execute(text(
             "SELECT set_config('app.user_id','system',true), "
             "set_config('app.is_admin','true',true), set_config('app.tenant_id','',true)"
         ))
-        session.add_all([tenant_a, tenant_b, user_a, store_a, store_b])
+        session.add_all([tenant_a, tenant_b, user_a])
         session.flush()
+
+        store_a = Store(
+            tenant_id=tenant_a.id, name="A", slug=f"rls-store-a-{uuid.uuid4().hex[:8]}",
+        )
+        store_b = Store(
+            tenant_id=tenant_b.id, name="B", slug=f"rls-store-b-{uuid.uuid4().hex[:8]}",
+        )
+        session.add_all([store_a, store_b])
+        session.flush()
+
+        rec_a = Recommendation(
+            tenant_id=tenant_a.id, store_id=store_a.id, week_start="2026-12-21",
+            ad_set_id="A-1", status=RecommendationStatus.pending, payload={"budget": 10},
+        )
+        rec_b = Recommendation(
+            tenant_id=tenant_b.id, store_id=store_b.id, week_start="2026-12-21",
+            ad_set_id="B-1", status=RecommendationStatus.pending, payload={"budget": 20},
+        )
+        audit = AuditLog(
+            tenant_id=tenant_a.id, store_id=store_a.id, user_id=user_a.id,
+            action="test.insert", resource_type="test", resource_id="rls-test",
+        )
+        changelog = ChangelogEntry(
+            tenant_id=tenant_a.id, store_id=store_a.id, user_id=user_a.id,
+            action="test.insert", summary_ar="سجل اختبار", details={"immutable": True},
+        )
         session.add(StoreMembership(
             tenant_id=tenant_a.id, store_id=store_a.id, user_id=user_a.id,
             role=UserRole.store_owner,

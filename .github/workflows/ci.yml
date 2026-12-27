@@ -43,7 +43,7 @@ jobs:
           DATABASE_URL: postgresql+psycopg://cod_app:app_test@localhost:5432/cod_budget
           MIGRATION_DATABASE_URL: postgresql+psycopg://cod:test@localhost:5432/cod_budget
           APP_DB_ROLE: cod_app
-          SECRET_KEY: ci-secret-key
+          SECRET_KEY: ci-secret-key-for-tests-at-least-32-bytes-long
         run: uv run alembic upgrade head
       - name: Run backend and integration tests
         env:
@@ -51,7 +51,7 @@ jobs:
           MIGRATION_DATABASE_URL: postgresql+psycopg://cod:test@localhost:5432/cod_budget
           APP_DB_ROLE: cod_app
           REDIS_URL: redis://localhost:6379/0
-          SECRET_KEY: ci-secret-key
+          SECRET_KEY: ci-secret-key-for-tests-at-least-32-bytes-long
           CONNECTOR_CREDENTIALS_KEY: ci-connector-key-32-chars-minimum
           CELERY_TASK_ALWAYS_EAGER: "true"
           ALLOW_DEMO_DATA: "true"
