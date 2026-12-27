@@ -36,7 +36,7 @@ def test_postgres_rls_denies_cross_tenant_reads_and_writes_and_audit_mutation() 
     )
 
     # Trusted provisioning identity creates fixtures in FK order.
-    with Session(engine) as session:
+    with Session(engine, expire_on_commit=False) as session:
         session.execute(text(
             "SELECT set_config('app.user_id','system',true), "
             "set_config('app.is_admin','true',true), set_config('app.tenant_id','',true)"

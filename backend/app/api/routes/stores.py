@@ -16,7 +16,8 @@ from backend.app.models import (
     ChangelogEntry, ClientMessage, ConnectorConfig, Recommendation,
     RecommendationStatus, StoreDataSnapshot, StoreStateCache, UserRole,
 )
-from backend.app.services import access, dashboard, export_ads, ingest, plans, reports
+from backend.app.services import access, dashboard, ingest, plans, reports
+from backend.app.services import export_ads as ads_export_service
 from backend.app.services.state_builder import build_store_state
 from backend.app.tasks import sync_connector_task
 from connectors.registry import ADAPTERS
@@ -241,7 +242,7 @@ def changelog(session: SessionDep, user: CurrentUser, store_id: uuid.UUID) -> di
 @router.get("/{store_id}/export/ads-manager.csv")
 def export_ads(session: SessionDep, user: CurrentUser, store_id: uuid.UUID) -> Response:
     store = access.user_can_access_store(session, user, store_id)
-    content = export_ads.ads_manager_csv(session, store)
+    content = ads_export_service.ads_manager_csv(session, store)
     return Response(
         content=content, media_type="text/csv",
         headers={"Content-Disposition": "attachment; filename=ads-manager-bulk.csv"},
