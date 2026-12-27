@@ -24,8 +24,10 @@ def load(name: str) -> str:
 
 
 def file_hash(name: str) -> str:
+    """Hash prompt bytes after normalizing platform-specific line endings."""
     data = (_PROMPTS_DIR / name).read_bytes()
-    return hashlib.sha256(data).hexdigest()
+    normalized = data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
+    return hashlib.sha256(normalized).hexdigest()
 
 
 def frozen_hashes() -> dict[str, str]:

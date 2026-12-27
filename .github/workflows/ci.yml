@@ -55,3 +55,19 @@ jobs:
         env:
           VITE_MOCK: "1"
           VITE_API_URL: ""
+  prompt-freeze-cross-platform:
+    name: Prompt freeze (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test runner
+        run: python -m pip install pytest
+      - name: Verify prompt hashes across line endings
+        run: python -m pytest tests/unit/test_prompt_freeze.py -q

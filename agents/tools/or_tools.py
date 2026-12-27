@@ -37,7 +37,10 @@ def metrics_summary(state: dict[str, Any]) -> dict[str, Any]:
     return {
         "profit_week": summary.get("profit_week", last.get("profit")),
         "profit_prev": summary.get("profit_prev"),
-        "reject_rate": summary.get("reject_rate", last.get("reject_rate")),
+        "reject_rate": summary.get(
+            "reject_rate",
+            summary.get("refusal_rate", last.get("reject_rate", last.get("refusal_rate"))),
+        ),
         "spend": summary.get("spend", last.get("spend")),
         "roas": summary.get("roas", last.get("roas")),
         "cash_collected": summary.get("cash_collected", last.get("cash")),

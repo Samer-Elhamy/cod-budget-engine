@@ -10,20 +10,34 @@ from typing import Any
 _WS = re.compile(r"\s+")
 
 
-def normalize_prompt(messages: list[dict[str, Any]], model: str, **kwargs: Any) -> str:
+def _tenant_key(tenant_id: str | None) -> str:
+    return tenant_id or "default"
+
+
+def normalize_prompt(
+    messages: list[dict[str, Any]],
+    model: str,
+    tenant_id: str | None = None,
+    **kwargs: Any,
+) -> str:
     payload = {
+        "tenant_id": _tenant_key(tenant_id),
         "messages": messages,
         "model": model,
         "temperature": kwargs.get("temperature"),
         "response_format": kwargs.get("response_format"),
     }
     text = json.dumps(payload, sort_keys=True, ensure_ascii=False)
-    text = _WS.sub(" ", text.strip().lower())
-    return text
+    return _WS.sub(" ", text.strip().lower())
 
 
-def exact_cache_key(messages: list[dict[str, Any]], model: str, **kwargs: Any) -> str:
-    norm = normalize_prompt(messages, model, **kwargs)
+def exact_cache_key(
+    messages: list[dict[str, Any]],
+    model: str,
+    tenant_id: str | None = None,
+    **kwargs: Any,
+) -> str:
+    norm = normalize_prompt(messages, model, tenant_id=tenant_id, **kwargs)
     return hashlib.sha256(norm.encode("utf-8")).hexdigest()
 
 
@@ -48,32 +62,46 @@ def cosine_similarity(a: list[float], b: list[float]) -> float:
 
 
 class PromptCache:
-  def __init__(self, semantic_threshold: float = 0.92) -> None:
-    self._exact: dict[str, dict[str, Any]] = {}
-    self._semantic: list[tuple[list[float], str, dict[str, Any]]] = []
-    self.semantic_threshold = semantic_threshold
-    self.semantic_lookup_tokens = 0
+    def __init__(self, semantic_threshold: float = 0.92) -> None:
+        self._exact: dict[str, dict[str, Any]] = {}
+        self._semantic: list[tuple[str, list[float], str, dict[str, Any]]] = []
+        self.semantic_threshold = semantic_threshold
+        self.semantic_lookup_tokens = 0
 
-  def get_exact(self, key: str) -> dict[str, Any] | None:
-    return self._exact.get(key)
+    def get_exact(self, key: str) -> dict[str, Any] | None:
+        return self._exact.get(key)
 
-  def get_semantic(self, norm_text: str) -> tuple[dict[str, Any] | None, int]:
-    emb = cheap_embedding(norm_text)
-    self.semantic_lookup_tokens += max(1, len(norm_text) // 4)
-    best_score = 0.0
-    best: dict[str, Any] | None = None
-    for stored_emb, _key, val in self._semantic:
-        score = cosine_similarity(emb, stored_emb)
-        if score > best_score:
-            best_score = score
-            best = val
-    if best_score >= self.semantic_threshold:
-        return best, self.semantic_lookup_tokens
-    return None, self.semantic_lookup_tokens
+    def get_semantic(
+        self,
+        norm_text: str,
+        tenant_id: str | None = None,
+    ) -> tuple[dict[str, Any] | None, int]:
+        emb = cheap_embedding(norm_text)
+        lookup_tokens = max(1, len(norm_text) // 4)
+        self.semantic_lookup_tokens += lookup_tokens
+        tenant = _tenant_key(tenant_id)
+        best_score = 0.0
+        best: dict[str, Any] | None = None
+        for stored_tenant, stored_emb, _key, val in self._semantic:
+            if stored_tenant != tenant:
+                continue
+            score = cosine_similarity(emb, stored_emb)
+            if score > best_score:
+                best_score = score
+                best = val
+        if best_score >= self.semantic_threshold:
+            return best, lookup_tokens
+        return None, lookup_tokens
 
-  def put(self, exact_key: str, norm_text: str, value: dict[str, Any]) -> None:
-    self._exact[exact_key] = value
-    emb = cheap_embedding(norm_text)
-    self._semantic.append((emb, exact_key, value))
-    if len(self._semantic) > 500:
-        self._semantic.pop(0)
+    def put(
+        self,
+        exact_key: str,
+        norm_text: str,
+        value: dict[str, Any],
+        tenant_id: str | None = None,
+    ) -> None:
+        self._exact[exact_key] = value
+        emb = cheap_embedding(norm_text)
+        self._semantic.append((_tenant_key(tenant_id), emb, exact_key, value))
+        if len(self._semantic) > 500:
+            self._semantic.pop(0)
