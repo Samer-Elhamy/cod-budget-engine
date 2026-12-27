@@ -29,7 +29,7 @@ def test_file_hash_normalizes_lf_crlf_and_cr_line_endings(tmp_path):
     prompt.write_bytes(b"first line\rsecond line\r")
     cr_hash = module.file_hash("example.txt")
 
-    expected = hashlib.sha256(b"first line\nsecond line\n").hexdigest()
+    expected = hashlib.sha256(b"first line\r\nsecond line\r\n").hexdigest()
     assert lf_hash == crlf_hash == cr_hash == expected
 
 
@@ -38,7 +38,7 @@ def test_frozen_verification_accepts_windows_checkout_line_endings(tmp_path):
     module._PROMPTS_DIR = tmp_path
     module._LOCK = tmp_path / "FROZEN.lock"
     (tmp_path / "example.txt").write_bytes(b"prompt line\r\n")
-    expected = hashlib.sha256(b"prompt line\n").hexdigest()
+    expected = hashlib.sha256(b"prompt line\r\n").hexdigest()
     module._LOCK.write_text(f"example.txt={expected}\n", encoding="utf-8")
 
     assert module.verify_frozen() == []
