@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
+import kb
 from agents import guard, number_guard
 from agents.prompts import load
 from gateway.client import CompletionRequest, get_gateway, parse_json_content
@@ -34,9 +35,20 @@ def run_agent_step(
         guard.sanitize_untrusted_data(raw_meta, path="state.metadata") if raw_meta is not None else (None, [])
     )
     injection_flags = summary_flags + tool_flags + meta_flags
+    kb_enabled = role == "diagnostician" and kb.is_kb_enabled()
+    kb_refs: list[dict[str, Any]] = []
+    kb_flags: list[str] = []
+    kb_chars = 0
     data_payload: dict[str, Any] = {"state_summary": safe_summary, "tools": safe_tools}
     if safe_meta is not None:
         data_payload["catalog"] = safe_meta
+    if kb_enabled:
+        kb_refs, kb_flags = kb.retrieve_for_agent(user_content, k=kb.MAX_RESULTS)
+        injection_flags.extend(kb_flags)
+        if kb_refs:
+            # Qualitative supporting guidance only; deliberately NOT added to number_guard evidence.
+            data_payload["kb_references"] = kb_refs
+            kb_chars = len(json.dumps(kb_refs, ensure_ascii=False))
     messages = [
         {"role": "system", "content": load(prompt_file)},
         {"role": "user", "content": guard.wrap_untrusted(f"input:{role}", user_content)},
@@ -78,5 +90,9 @@ def run_agent_step(
         "number_flags": report.flags,
         "number_grounding": report.summary(),
         "injection_flags": injection_flags,
+        "kb_enabled": kb_enabled,
+        "kb_hits": len(kb_refs),
+        "kb_chars": kb_chars,
+        "kb_injection_flags": kb_flags,
     }
     return result_obj, trace
