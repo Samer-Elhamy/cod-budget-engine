@@ -3,7 +3,7 @@ import { createFileRoute } from "@tanstack/react-router"
 import { api } from "@/api"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 
-export const Route = createFileRoute("/_app/stores/$storeId/changelog")({
+export const Route = createFileRoute("/app/stores/$storeId/changelog")({
   component: ChangelogPage,
 })
 

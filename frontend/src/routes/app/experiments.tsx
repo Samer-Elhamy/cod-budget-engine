@@ -12,7 +12,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 
-export const Route = createFileRoute("/_app/experiments")({
+export const Route = createFileRoute("/app/experiments")({
   component: ExperimentsPage,
 })
 

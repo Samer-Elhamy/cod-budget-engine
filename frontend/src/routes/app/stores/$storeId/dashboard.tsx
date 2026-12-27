@@ -17,7 +17,7 @@ import { InventoryHeatmap } from "@/components/cod/InventoryHeatmap"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { formatEGP, formatPct } from "@/lib/format"
 
-export const Route = createFileRoute("/_app/stores/$storeId/dashboard")({
+export const Route = createFileRoute("/app/stores/$storeId/dashboard")({
   component: DashboardPage,
 })
 

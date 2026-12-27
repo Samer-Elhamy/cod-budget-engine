@@ -39,7 +39,7 @@ const TEMPLATES: Record<UploadKind, string> = {
   tiktok_report: "campaign,ad_group,spend,conversions\n",
 }
 
-export const Route = createFileRoute("/_app/stores/$storeId/upload")({
+export const Route = createFileRoute("/app/stores/$storeId/upload")({
   component: UploadPage,
 })
 

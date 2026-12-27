@@ -14,7 +14,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 
-export const Route = createFileRoute("/_app/stores/$storeId/ask")({
+export const Route = createFileRoute("/app/stores/$storeId/ask")({
   component: AskPage,
 })
 

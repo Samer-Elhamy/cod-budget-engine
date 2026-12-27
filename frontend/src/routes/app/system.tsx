@@ -23,7 +23,7 @@ import {
 import { useState } from "react"
 import { toast } from "sonner"
 
-export const Route = createFileRoute("/_app/system")({
+export const Route = createFileRoute("/app/system")({
   component: SystemPage,
 })
 

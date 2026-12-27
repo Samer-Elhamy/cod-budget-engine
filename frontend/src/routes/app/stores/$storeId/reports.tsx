@@ -6,7 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 
-export const Route = createFileRoute("/_app/stores/$storeId/reports")({
+export const Route = createFileRoute("/app/stores/$storeId/reports")({
   component: ReportsPage,
 })
 
