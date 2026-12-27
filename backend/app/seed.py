@@ -1,27 +1,22 @@
 from __future__ import annotations
 
-import uuid
-
 from sqlmodel import Session, select
 
 from backend.app import crud
 from backend.app.core.config import settings
-from backend.app.core.db import engine, init_db, tenant_context
+from backend.app.core.db import engine, init_db, set_system_context
 from backend.app.core.integrations import demo_store
 from backend.app.models import (
-    FeatureFlag,
-    Store,
-    StoreMembership,
-    StoreStateCache,
-    Tenant,
-    UserCreate,
-    UserRole,
+    FeatureFlag, Store, StoreMembership, StoreStateCache, Tenant, UserCreate, UserRole,
 )
 
 
 def seed() -> None:
     init_db()
     with Session(engine) as session:
+        # Seeding is an explicit trusted maintenance operation.
+        set_system_context(session)
+
         tenant = session.exec(select(Tenant).where(Tenant.slug == "demo")).first()
         if not tenant:
             tenant = Tenant(name="متجر تجريبي", slug="demo")
@@ -32,18 +27,16 @@ def seed() -> None:
         store = session.exec(select(Store).where(Store.slug == "demo-store")).first()
         if not store:
             store = Store(
-                tenant_id=tenant.id,
-                name="متجر تجريبي",
-                slug="demo-store",
-                weekly_budget=8000.0,
+                tenant_id=tenant.id, name="متجر تجريبي",
+                slug="demo-store", weekly_budget=8000.0,
             )
             session.add(store)
             session.commit()
             session.refresh(store)
 
-        for key, val in (("ENGINE", "a2"), ("TEAM", "d0")):
+        for key, value in (("ENGINE", "a2"), ("TEAM", "d0")):
             if not session.get(FeatureFlag, key):
-                session.add(FeatureFlag(key=key, value=val))
+                session.add(FeatureFlag(key=key, value=value))
 
         users_spec = [
             (settings.FIRST_SUPERUSER_EMAIL, settings.FIRST_SUPERUSER_PASSWORD, UserRole.admin, True),
@@ -56,31 +49,25 @@ def seed() -> None:
                 crud.create_user(
                     session,
                     UserCreate(
-                        email=email,
-                        password=password,
-                        full_name=role.value,
-                        role=role,
-                        is_superuser=superuser,
+                        email=email, password=password, full_name=role.value,
+                        role=role, is_superuser=superuser,
                     ),
                 )
 
-        tenant_context.set(str(tenant.id))
         for email, _, role, _ in users_spec:
             user = crud.get_user_by_email(session, str(email))
             if not user:
                 continue
-            exists = session.exec(
+            membership = session.exec(
                 select(StoreMembership).where(
                     StoreMembership.user_id == user.id,
                     StoreMembership.store_id == store.id,
                 )
             ).first()
-            if not exists:
+            if not membership:
                 session.add(
                     StoreMembership(
-                        tenant_id=tenant.id,
-                        store_id=store.id,
-                        user_id=user.id,
+                        tenant_id=tenant.id, store_id=store.id, user_id=user.id,
                         role=role if role != UserRole.admin else UserRole.media_buyer,
                     )
                 )
@@ -89,8 +76,7 @@ def seed() -> None:
         state["store_id"] = str(store.id)
         cache = session.get(StoreStateCache, store.id)
         if not cache:
-            cache = StoreStateCache(tenant_id=tenant.id, store_id=store.id, state=state)
-            session.add(cache)
+            session.add(StoreStateCache(tenant_id=tenant.id, store_id=store.id, state=state))
         else:
             cache.state = state
         session.commit()

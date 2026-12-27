@@ -10,12 +10,12 @@ class TikTokCsvAdapter(StoreAdapter):
     name = "tiktok_csv"
 
     def __init__(self) -> None:
-        self._meta_style = MetaAdsAdapter()
+        self._csv = MetaAdsAdapter()
 
     def fetch(self, credentials: dict[str, Any], **kwargs: Any) -> CanonicalBundle:
-        raise ValueError("ارفع tiktok_report CSV")
+        raise ValueError("ارفع تقرير TikTok CSV؛ المزامنة المباشرة غير متاحة لهذا الموصل.")
 
     def parse_upload(self, content: bytes, filename: str, kind: str) -> CanonicalBundle:
-        bundle = self._meta_style.parse_upload(content, filename, kind)
+        bundle = self._csv.parse_upload(content, filename, kind)
         bundle.meta["source"] = "tiktok_csv"
         return bundle

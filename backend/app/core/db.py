@@ -19,30 +19,91 @@ engine = create_engine(
 )
 
 tenant_context: ContextVar[str | None] = ContextVar("tenant_id", default=None)
+user_context: ContextVar[str | None] = ContextVar("user_id", default=None)
+admin_context: ContextVar[bool] = ContextVar("is_admin", default=False)
 
 
 def init_db() -> None:
     SQLModel.metadata.create_all(engine)
 
 
+def _is_postgres(session: Session) -> bool:
+    return session.get_bind().dialect.name == "postgresql"
+
+
+def set_auth_context(session: Session, user_id: str, *, is_admin: bool) -> None:
+    user_context.set(user_id)
+    admin_context.set(is_admin)
+    tenant_context.set(None)
+    if _is_postgres(session):
+        session.execute(
+            text(
+                "SELECT set_config('app.user_id', :uid, true), "
+                "set_config('app.is_admin', :admin, true), "
+                "set_config('app.tenant_id', '', true)"
+            ),
+            {"uid": user_id, "admin": "true" if is_admin else "false"},
+        )
+
+
+def set_tenant_context(
+    session: Session,
+    tenant_id: str,
+    *,
+    is_admin: bool = False,
+) -> None:
+    tenant_context.set(tenant_id)
+    admin_context.set(is_admin)
+    if _is_postgres(session):
+        session.execute(
+            text(
+                "SELECT set_config('app.tenant_id', :tid, true), "
+                "set_config('app.is_admin', :admin, true)"
+            ),
+            {"tid": tenant_id, "admin": "true" if is_admin else "false"},
+        )
+
+
+def set_system_context(session: Session) -> None:
+    user_context.set("system")
+    admin_context.set(True)
+    tenant_context.set(None)
+    if _is_postgres(session):
+        session.execute(
+            text(
+                "SELECT set_config('app.user_id', 'system', true), "
+                "set_config('app.is_admin', 'true', true), "
+                "set_config('app.tenant_id', '', true)"
+            )
+        )
+
+
 def get_db() -> Generator[Session]:
-    with Session(engine) as session:
-        tid = tenant_context.get()
-        if tid and not settings.is_sqlite:
-            session.execute(
-                text("SELECT set_config('app.tenant_id', :tid, true)"),
-                {"tid": tid},
-            )
-        yield session
+    tenant_token = tenant_context.set(None)
+    user_token = user_context.set(None)
+    admin_token = admin_context.set(False)
+    try:
+        with Session(engine) as session:
+            yield session
+    finally:
+        tenant_context.reset(tenant_token)
+        user_context.reset(user_token)
+        admin_context.reset(admin_token)
 
 
-if not settings.is_sqlite:
-
-    @event.listens_for(Session, "after_begin")
-    def _set_tenant_rls(session, _transaction, connection):  # type: ignore[no-untyped-def]
-        tid = tenant_context.get()
-        if tid and connection.dialect.name != "sqlite":
-            connection.execute(
-                text("SELECT set_config('app.tenant_id', :tid, true)"),
-                {"tid": tid},
-            )
+@event.listens_for(Session, "after_begin")
+def _set_rls_context(session, _transaction, connection):  # type: ignore[no-untyped-def]
+    if connection.dialect.name != "postgresql":
+        return
+    connection.execute(
+        text(
+            "SELECT set_config('app.user_id', :uid, true), "
+            "set_config('app.is_admin', :admin, true), "
+            "set_config('app.tenant_id', :tid, true)"
+        ),
+        {
+            "uid": user_context.get() or "",
+            "admin": "true" if admin_context.get() else "false",
+            "tid": tenant_context.get() or "",
+        },
+    )
