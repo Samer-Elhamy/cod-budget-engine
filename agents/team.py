@@ -64,9 +64,12 @@ def _run_linear_team(
             break
 
         if role == "critic":
-            if out.get("ok") is False:
+            # Fail closed: accept only when ok is explicitly boolean True.
+            if out.get("ok") is not True:
                 tr["critic_rejected"] = True
                 tr["critic_issues"] = list(out.get("issues") or [])
+                if "ok" not in out or not isinstance(out.get("ok"), bool):
+                    tr["critic_invalid_response"] = True
                 security_rejected = True
                 halting.confidence = 0.0
                 break

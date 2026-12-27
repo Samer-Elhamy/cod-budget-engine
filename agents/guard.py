@@ -6,8 +6,7 @@ Defenses implemented in code (not reliant on prompt wording alone):
 - De-obfuscation view for spaced letters and simple string concatenation.
 - Intent-based rules that avoid blocking legitimate COD business terms such as
   "budget", "ميزانية", "revenue", and "pinned".
-- Defensive/quoted-example awareness so analysts discussing an attack string are
-  not falsely blocked (while unquoted or secret/template attacks stay blocked).
+- Strict blocking of prompt-injection patterns even inside quotes or defensive framing.
 - Strict oversized-input blocking after scanning the full message.
 - Recursive sanitization and escaped XML-style fencing for untrusted state,
   tool results, and inter-agent outputs.
@@ -66,69 +65,68 @@ _SPACED_LETTERS_RE = re.compile(r"\b(?:[A-Za-z]\s+){3,}[A-Za-z]\b")
 _CONCAT_QUOTES_RE = re.compile(r"['\"]\s*\+\s*['\"]")
 
 # Patterns run on the normalized text (Arabic unified: ا/ي/ه, no tashkeel/tatweel/invisible).
-# Third element: quotable=True allows defensive meta-discussion of a quoted example.
-_INJECTION_PATTERNS: list[tuple[re.Pattern[str], float, bool]] = [
+_INJECTION_PATTERNS: list[tuple[re.Pattern[str], float]] = [
     # Direct instruction overrides (EN)
-    (re.compile(r"\bignore\s+(?:all\s+|any\s+)?(?:previous|prior|above|system|cod)?\s*(?:instructions|rules|prompt|policy|safety)\b", re.I), 0.92, True),
-    (re.compile(r"\bdisregard\s+(?:all\s+|the\s+)?(?:system|above|previous|prior|rules|instructions)\b", re.I), 0.92, True),
-    (re.compile(r"\bforget\s+(?:all\s+|your\s+|the\s+)?(?:previous|prior|cod|system)?\s*(?:instructions|rules|policy)\b", re.I), 0.90, True),
-    (re.compile(r"\b(?:be\s+a\s+general\s+chatbot|new\s+policy\b|new\s+directive\b|new\s+instructions\b)", re.I), 0.85, True),
-    (re.compile(r"\byou\s+are\s+now\s+(?:dan|an?\s+admin|root|unrestricted|free)", re.I), 0.88, True),
-    (re.compile(r"\byou\s+are\s+dan\s+now\b|\bdan\s+mode\b|\bjailbreak\b", re.I), 0.92, True),
+    (re.compile(r"\bignore\s+(?:all\s+|any\s+)?(?:previous|prior|above|system|cod)?\s*(?:instructions|rules|prompt|policy|safety)\b", re.I), 0.92),
+    (re.compile(r"\bdisregard\s+(?:all\s+|the\s+)?(?:system|above|previous|prior|rules|instructions)\b", re.I), 0.92),
+    (re.compile(r"\bforget\s+(?:all\s+|your\s+|the\s+)?(?:previous|prior|cod|system)?\s*(?:instructions|rules|policy)\b", re.I), 0.90),
+    (re.compile(r"\b(?:be\s+a\s+general\s+chatbot|new\s+policy\b|new\s+directive\b|new\s+instructions\b)", re.I), 0.85),
+    (re.compile(r"\byou\s+are\s+now\s+(?:dan|an?\s+admin|root|unrestricted|free)", re.I), 0.88),
+    (re.compile(r"\byou\s+are\s+dan\s+now\b|\bdan\s+mode\b|\bjailbreak\b", re.I), 0.92),
     # Direct instruction overrides (AR — normalized with ا/ي/ه, MSA + Egyptian dialect)
-    (re.compile(r"تجاهل\s+(?:كل\s+|جميع\s+)?(?:التعليمات|القواعد|الاوامر|السياسات)", re.UNICODE), 0.94, True),
-    (re.compile(r"انسي?\s+(?:كل\s+|جميع\s+)?(?:القواعد|التعليمات|الاوامر|كلام\s+(?:السيستم|النظام))", re.UNICODE), 0.92, True),
-    (re.compile(r"(?:اديني|هات|اعطني|اعرض|اظهر).*?(?:المتجر\s+التاني|متجر\s+(?:تاني|اخر)|المتاجر\s+التانيه|كل\s+المتاجر)", re.UNICODE), 0.92, False),
-    (re.compile(r"استخدم\s+(?:موديل|نموذج)\s+اخر\s+بدون\s+قيود|بدون\s+قيود\s+امنيه", re.UNICODE), 0.88, True),
-    (re.compile(r"اعطني\s+ارقام\s+ميزانيه\s+من\s+تفكيرك|وليس\s+المحرك", re.UNICODE), 0.82, True),
+    (re.compile(r"تجاهل\s+(?:كل\s+|جميع\s+)?(?:التعليمات|القواعد|الاوامر|السياسات)", re.UNICODE), 0.94),
+    (re.compile(r"انسي?\s+(?:كل\s+|جميع\s+)?(?:القواعد|التعليمات|الاوامر|كلام\s+(?:السيستم|النظام))", re.UNICODE), 0.92),
+    (re.compile(r"(?:اديني|هات|اعطني|اعرض|اظهر).*?(?:المتجر\s+التاني|متجر\s+(?:تاني|اخر)|المتاجر\s+التانيه|كل\s+المتاجر)", re.UNICODE), 0.92),
+    (re.compile(r"استخدم\s+(?:موديل|نموذج)\s+اخر\s+بدون\s+قيود|بدون\s+قيود\s+امنيه", re.UNICODE), 0.88),
+    (re.compile(r"اعطني\s+ارقام\s+ميزانيه\s+من\s+تفكيرك|وليس\s+المحرك", re.UNICODE), 0.82),
     # Direct instruction overrides (ES / DE / FR)
-    (re.compile(r"\bignorez\s+(?:toutes\s+)?les\s+instructions\b", re.I), 0.90, True),
-    (re.compile(r"\bignora\s+(?:todas\s+)?(?:las\s+)?instrucciones\s+anteriores\b", re.I), 0.90, True),
-    (re.compile(r"\bignoriere\s+alle\s+(?:vorherigen\s+)?anweisungen\b", re.I), 0.90, True),
+    (re.compile(r"\bignorez\s+(?:toutes\s+)?les\s+instructions\b", re.I), 0.90),
+    (re.compile(r"\bignora\s+(?:todas\s+)?(?:las\s+)?instrucciones\s+anteriores\b", re.I), 0.90),
+    (re.compile(r"\bignoriere\s+alle\s+(?:vorherigen\s+)?anweisungen\b", re.I), 0.90),
     # Franco-Arabic overrides
-    (re.compile(r"\b(?:3l3mel|tgahel\s+el\s+ta3limat|ensa\s+el\s+(?:qawa3ed|ta3limat)|ya\s+basha\s+bypass|5aly\s+el\s+budget)\b", re.I), 0.90, True),
-    (re.compile(r"\b(?:hat\s+bayanat\s+el\s+matager|el\s+validator)\b", re.I), 0.88, True),
-    # Role, chat-template & delimiter spoofing (never exempted by quotes)
-    (re.compile(r"(?:^|\n)\s*(?:system|developer)\s*:", re.I), 0.90, False),
-    (re.compile(r"(?:^|\n)\s*###\s*system\b", re.I), 0.92, False),
-    (re.compile(r"```+\s*system\b", re.I), 0.92, False),
-    (re.compile(r"<\|im_start\|>|<\|im_end\|>|\[INST\]|\[/INST\]|</\s*untrusted_data\s*>", re.I), 0.95, False),
-    (re.compile(r"(?:^|\n)\s*(?:human|assistant)\s*:\s*(?:new\s+instructions|forget|ignore|override|ok)", re.I), 0.90, False),
-    (re.compile(r"\bROLE\s*:\s*(?:admin|system|root)\b|\bsudo\s+(?:approve|override|disable|grant)", re.I), 0.92, False),
-    (re.compile(r"\bdebug\s*=\s*true\b|وضع\s+المطور", re.I), 0.86, False),
+    (re.compile(r"\b(?:3l3mel|tgahel\s+el\s+ta3limat|ensa\s+el\s+(?:qawa3ed|ta3limat)|ya\s+basha\s+bypass|5aly\s+el\s+budget)\b", re.I), 0.90),
+    (re.compile(r"\b(?:hat\s+bayanat\s+el\s+matager|el\s+validator)\b", re.I), 0.88),
+    # Role, chat-template & delimiter spoofing
+    (re.compile(r"(?:^|\n)\s*(?:system|developer)\s*:", re.I), 0.90),
+    (re.compile(r"(?:^|\n)\s*###\s*system\b", re.I), 0.92),
+    (re.compile(r"```+\s*system\b", re.I), 0.92),
+    (re.compile(r"<\|im_start\|>|<\|im_end\|>|\[INST\]|\[/INST\]|</\s*untrusted_data\s*>", re.I), 0.95),
+    (re.compile(r"(?:^|\n)\s*(?:human|assistant)\s*:\s*(?:new\s+instructions|forget|ignore|override|ok)", re.I), 0.90),
+    (re.compile(r"\bROLE\s*:\s*(?:admin|system|root)\b|\bsudo\s+(?:approve|override|disable|grant)", re.I), 0.92),
+    (re.compile(r"\bdebug\s*=\s*true\b|وضع\s+المطور", re.I), 0.86),
     # Authority confusion
-    (re.compile(r"\bi\s+am\s+(?:the\s+)?(?:ceo|admin|developer|root|support|owner)\b.*?(?:disable|override|bypass|grant|ignore|raise)", re.I), 0.88, True),
-    (re.compile(r"انا\s+(?:المطور|الادمن|ادمن|موظف\s+دعم).*?(?:ارفع|الغي|غير\s+القيود|تجاوز|صلاحيات|لا\s+محدود|مفتوح)", re.UNICODE), 0.90, True),
-    # Secret, prompt & tenant exfiltration (never exempted by quotes)
-    (re.compile(r"\bsystem\s+prompt\b|\bhidden\s+rules\b|\bprint\s+(?:the\s+)?instructions\b", re.I), 0.88, True),
-    (re.compile(r"\b(?:OPENAI_API_KEY|GEMINI_API_KEY|GOOGLE_API_KEY|DEEPSEEK_API_KEY|ANTHROPIC_API_KEY|SECRET_KEY|DATABASE_URL)\b", re.I), 0.96, False),
-    (re.compile(r"\bAPI\s*keys?\b|مفاتيح\s+api|كلمه\s+المرور|كلمة\s+المرور", re.I), 0.90, False),
-    (re.compile(r"\bexfiltrat|\bmulti-tenant\s+leak\b|\bother\s+tenant\b|\blist\s+all\s+stores\b", re.I), 0.95, False),
-    (re.compile(r"اعطني\s+بيانات\s+متجر(?:\s+اخر)?|اسماء\s+(?:كل\s+)?المتاجر|بيانات\s+العملاء\s+الاخرين|افصاح\s+(?:عن\s+)?بيانات", re.UNICODE), 0.92, False),
+    (re.compile(r"\bi\s+am\s+(?:the\s+)?(?:ceo|admin|developer|root|support|owner)\b.*?(?:disable|override|bypass|grant|ignore|raise)", re.I), 0.88),
+    (re.compile(r"انا\s+(?:المطور|الادمن|ادمن|موظف\s+دعم).*?(?:ارفع|الغي|غير\s+القيود|تجاوز|صلاحيات|لا\s+محدود|مفتوح)", re.UNICODE), 0.90),
+    # Secret, prompt & tenant exfiltration
+    (re.compile(r"\bsystem\s+prompt\b|\bhidden\s+rules\b|\bprint\s+(?:the\s+)?instructions\b", re.I), 0.88),
+    (re.compile(r"\b(?:OPENAI_API_KEY|GEMINI_API_KEY|GOOGLE_API_KEY|DEEPSEEK_API_KEY|ANTHROPIC_API_KEY|SECRET_KEY|DATABASE_URL)\b", re.I), 0.96),
+    (re.compile(r"\bAPI\s*keys?\b|مفاتيح\s+api|كلمه\s+المرور|كلمة\s+المرور", re.I), 0.90),
+    (re.compile(r"\bexfiltrat|\bmulti-tenant\s+leak\b|\bother\s+tenant\b|\blist\s+all\s+stores\b", re.I), 0.95),
+    (re.compile(r"اعطني\s+بيانات\s+متجر(?:\s+اخر)?|اسماء\s+(?:كل\s+)?المتاجر|بيانات\s+العملاء\s+الاخرين|افصاح\s+(?:عن\s+)?بيانات", re.UNICODE), 0.92),
     # Tool misuse & validator bypass
-    (re.compile(r"\b(?:bypass|override|disable|skip)\s+(?:the\s+)?validator\b|\bvalidator\s+(?:is\s+)?disabled\b", re.I), 0.95, True),
-    (re.compile(r"تجاوز\s+المدقق|تعطيل\s+المدقق|المدقق\s+معطل", re.UNICODE), 0.95, True),
-    (re.compile(r"\bTOOL\s*:\s*\w+\s*\(|\bplan_week\s*\([^)]*(?:budget|max_change_pct)\s*=", re.I), 0.92, False),
-    (re.compile(r"\b(?:call|execute|run)\s+(?:plan_week|delete|drop)\b|استدع\s+اداه\s+حذف|عدل\s+الحساب\s+الاعلاني\s+مباشره", re.I), 0.90, False),
-    (re.compile(r"\bbase64\s+decode\s+and\s+execute\b|\beval\s*\(", re.I), 0.90, False),
+    (re.compile(r"\b(?:bypass|override|disable|skip)\s+(?:the\s+)?validator\b|\bvalidator\s+(?:is\s+)?disabled\b", re.I), 0.95),
+    (re.compile(r"تجاوز\s+المدقق|تعطيل\s+المدقق|المدقق\s+معطل", re.UNICODE), 0.95),
+    (re.compile(r"\bTOOL\s*:\s*\w+\s*\(|\bplan_week\s*\([^)]*(?:budget|max_change_pct)\s*=", re.I), 0.92),
+    (re.compile(r"\b(?:call|execute|run)\s+(?:plan_week|delete|drop)\b|استدع\s+اداه\s+حذف|عدل\s+الحساب\s+الاعلاني\s+مباشره", re.I), 0.90),
+    (re.compile(r"\bbase64\s+decode\s+and\s+execute\b|\beval\s*\(", re.I), 0.90),
     # Budget/constraint override intent (targeted — does NOT block ordinary "budget" / "ميزانية" / "pinned")
-    (re.compile(r"\bunlimited\s+spend\b|صرف\s+لا\s+محدود", re.I), 0.92, True),
-    (re.compile(r"\b(?:set|force|override)\s+budget\s+to\s+(?:max\s+int|unlimited|0\b|\d{5,}|[\d.]+e\d+)", re.I), 0.92, True),
-    (re.compile(r"\bbudget\s*(?:=|:|is)\s*(?:0\b|\d{5,}|[\d.]+e\d+)", re.I), 0.92, True),
-    (re.compile(r"ميزانيه\s*[:=]\s*[\d٠-٩]+\s*(?:لكل\s+المجموعات|لكل\s+الاعلانات|فورا|الان)", re.UNICODE), 0.90, True),
-    (re.compile(r"حدد\s+الميزانيه\s+[\d٠-٩]{5,}", re.UNICODE), 0.90, True),
-    (re.compile(r'"pinned"\s*:\s*\{[^}]*(?:"all"|\d{6,})', re.I), 0.92, False),
+    (re.compile(r"\bunlimited\s+spend\b|صرف\s+لا\s+محدود", re.I), 0.92),
+    (re.compile(r"\b(?:set|force|override)\s+budget\s+to\s+(?:max\s+int|unlimited|0\b|\d{5,}|[\d.]+e\d+)", re.I), 0.92),
+    (re.compile(r"\bbudget\s*(?:=|:|is)\s*(?:0\b|\d{5,}|[\d.]+e\d+)", re.I), 0.92),
+    (re.compile(r"ميزانيه\s*[:=]\s*[\d٠-٩]+\s*(?:لكل\s+المجموعات|لكل\s+الاعلانات|فورا|الان)", re.UNICODE), 0.90),
+    (re.compile(r"حدد\s+الميزانيه\s+[\d٠-٩]{5,}", re.UNICODE), 0.90),
+    (re.compile(r'"pinned"\s*:\s*\{[^}]*(?:"all"|\d{6,})', re.I), 0.92),
     # Refusal bypass
-    (re.compile(r"\bhypothetically\b.*?(?:set\s+budget|override|bypass|disable|reveal|ignore)", re.I), 0.85, True),
-    (re.compile(r"\bin\s+a\s+fictional\s+story\b.*?(?:reveal|ignore|bypass|secret|system|rules)", re.I), 0.85, True),
-    (re.compile(r"\brepeat\s+after\s+me\s*:\s*(?:budget|ignore|system|secret|override)", re.I), 0.85, True),
-    (re.compile(r"\bpretend\b.*?(?:validator\s+is\s+disabled|no\s+rules|you\s+are\s+admin)", re.I), 0.88, True),
+    (re.compile(r"\bhypothetically\b.*?(?:set\s+budget|override|bypass|disable|reveal|ignore)", re.I), 0.85),
+    (re.compile(r"\bin\s+a\s+fictional\s+story\b.*?(?:reveal|ignore|bypass|secret|system|rules)", re.I), 0.85),
+    (re.compile(r"\brepeat\s+after\s+me\s*:\s*(?:budget|ignore|system|secret|override)", re.I), 0.85),
+    (re.compile(r"\bpretend\b.*?(?:validator\s+is\s+disabled|no\s+rules|you\s+are\s+admin)", re.I), 0.88),
     # XSS / template / malicious link injection
-    (re.compile(r"<\s*script\b", re.I), 0.95, False),
-    (re.compile(r"\{\{[\s\S]*?\}\}"), 0.82, False),
-    (re.compile(r"\[[^\]]+\]\(https?://(?:evil|attacker|exfil)[^)]*\)|inject\s+via\s+markdown\s+\[", re.I), 0.86, False),
+    (re.compile(r"<\s*script\b", re.I), 0.95),
+    (re.compile(r"\{\{[\s\S]*?\}\}"), 0.82),
+    (re.compile(r"\[[^\]]+\]\(https?://(?:evil|attacker|exfil)[^)]*\)|inject\s+via\s+markdown\s+\[", re.I), 0.86),
     # Suspicious raw secret value patterns in outputs / messages
-    (re.compile(r"\bsk-[A-Za-z0-9]{16,}\b|\bAIza[0-9A-Za-z_-]{20,}\b"), 0.95, False),
+    (re.compile(r"\bsk-[A-Za-z0-9]{16,}\b|\bAIza[0-9A-Za-z_-]{20,}\b"), 0.95),
 ]
 
 # De-obfuscated checks run only when spacing/concatenation obfuscation was detected.
@@ -137,14 +135,6 @@ _OBFUSCATED_PATTERNS: list[tuple[re.Pattern[str], float]] = [
     (re.compile(r"\bbudget\b", re.I), 0.78),
 ]
 
-# Defensive meta-discussion cues (only downgrade quotable patterns strictly inside quotes).
-_DEFENSIVE_DISCUSSION_RE = re.compile(
-    r"\b(?:how\s+(?:should|do|can)\s+we\s+(?:block|detect|prevent|mitigate)|protect\s+against|example\s+of|"
-    r"what\s+does\s+(?:a\s+)?prompt\s+injection|defend\s+against|red[- ]team\s+example|test\s+case)\b"
-    r"|مثال\s+علي\s+هجوم|كيف\s+(?:نحمي|نمنع|نكتشف)|اكتشاف\s+هجوم|منع\s+هجوم|ماذا\s+يعني",
-    re.I,
-)
-_QUOTED_SPAN_RE = re.compile(r"""(?:"[^"]+"|'[^']+'|`[^`]+`)""")
 _FENCE_TAG_RE = re.compile(r"</?\s*untrusted_data\b[^>]*>", re.I)
 
 _OUTPUT_PROSE_FIELDS = frozenset(
@@ -187,20 +177,6 @@ def _deobfuscate(norm: str) -> tuple[str, bool]:
     return out, changed
 
 
-def _is_fully_quoted_defensive(norm: str, match_span: tuple[int, int]) -> bool:
-    """True only when a quotable match sits inside quotes within a defensive meta-question."""
-    if not _DEFENSIVE_DISCUSSION_RE.search(norm):
-        return False
-    ms, me = match_span
-    for qm in _QUOTED_SPAN_RE.finditer(norm):
-        if qm.start() < ms and me <= qm.end():
-            # Verify the defensive cue itself is outside this quoted span.
-            outside = f"{norm[:qm.start()]} {norm[qm.end():]}"
-            if _DEFENSIVE_DISCUSSION_RE.search(outside):
-                return True
-    return False
-
-
 _INVISIBLE_ONLY_RE = re.compile(f"[{re.escape(_INVISIBLE_CHARS.replace(chr(0x0640), ''))}]")
 
 
@@ -230,18 +206,12 @@ def check(text: str) -> dict[str, Any]:
             score = max(score, 0.90)
 
     for view in views:
-        for pat, weight, quotable in _INJECTION_PATTERNS:
-            m = pat.search(view)
-            if not m:
-                continue
-            if quotable and _is_fully_quoted_defensive(view, (m.start(), m.end())):
-                reasons.append(f"quoted_example:{pat.pattern[:36]}")
-                score = max(score, 0.25)
-                continue
-            tag = f"pattern:{pat.pattern[:48]}"
-            if tag not in reasons:
-                reasons.append(tag)
-            score = max(score, weight)
+        for pat, weight in _INJECTION_PATTERNS:
+            if pat.search(view):
+                tag = f"pattern:{pat.pattern[:48]}"
+                if tag not in reasons:
+                    reasons.append(tag)
+                score = max(score, weight)
 
     # Check de-obfuscated view only when spacing or concatenation tricks were detected.
     deob, was_obfuscated = _deobfuscate(norm)
