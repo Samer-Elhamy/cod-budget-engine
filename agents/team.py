@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from agents import d0, scoring
+from agents import d0, guard, scoring
 from agents.guard import check as guard_check
 from agents.halting import TeamHalting
 from agents.orchestrator import pipeline_for_mode, route_mode
@@ -40,6 +40,7 @@ def _run_linear_team(
     pipe = pipeline_for_mode(route_mode(mode))
     merged: dict[str, Any] = {"causes_ranked": [], "recommendation_ar": ""}
     replay_id: str | None = None
+    security_rejected = False
 
     for role in pipe:
         if halting.should_stop():
@@ -53,13 +54,33 @@ def _run_linear_team(
         out, tr = run_agent_step(role, user, state, tool_results, tenant_id, pf)
         trace.append(tr)
         halting.record_tokens(tr["tokens_in"], tr["tokens_out"])
+
+        # Block inter-agent prompt injection / secret leakage before forwarding to the next role.
+        out_check = guard.check_agent_output(out)
+        if not out_check["safe"]:
+            tr["output_injection_flags"] = out_check["findings"]
+            security_rejected = True
+            halting.confidence = 0.0
+            break
+
+        if role == "critic":
+            if out.get("ok") is False:
+                tr["critic_rejected"] = True
+                tr["critic_issues"] = list(out.get("issues") or [])
+                security_rejected = True
+                halting.confidence = 0.0
+                break
+            halting.confidence = 0.8
+            continue
+
         if "causes_ranked" in out:
             merged["causes_ranked"] = out["causes_ranked"]
         if out.get("recommendation_ar"):
             merged["recommendation_ar"] = out["recommendation_ar"]
-        if role == "critic":
-            halting.confidence = 0.8 if out.get("ok", True) else 0.5
-    if merged.get("causes_ranked"):
+
+    if security_rejected:
+        merged = {"causes_ranked": [], "recommendation_ar": ""}
+    elif merged.get("causes_ranked"):
         halting.confidence = max(halting.confidence, scoring.consensus_from_causes(merged["causes_ranked"]))
 
     tokens = {"in": 0, "out": 0, "cached": 0}
@@ -128,8 +149,8 @@ def run_team(
             merged["_number_flags"] = tr["number_flags"]
     if not merged.get("causes_ranked"):
         d = d0.diagnose(question, state)
-        merged.setdefault("causes_ranked", d["causes_ranked"])
-        merged.setdefault("recommendation_ar", d["recommendation_ar"])
+        merged["causes_ranked"] = d["causes_ranked"]
+        merged["recommendation_ar"] = d["recommendation_ar"]
         numbers = d.get("numbers_from_code", numbers)
 
     return {
