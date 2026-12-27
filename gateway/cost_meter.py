@@ -42,7 +42,7 @@ class CostMeter:
         tokens_in: int,
         tokens_out: int,
         tokens_cached: int = 0,
-    ) -> None:
+    ) -> float:
         self.tokens_in += tokens_in
         self.tokens_out += tokens_out
         self.tokens_cached += tokens_cached
@@ -63,20 +63,30 @@ class CostMeter:
                 "cost_usd": cost,
             }
         )
+        return cost
 
-    def add_embeddings(self, tokens: int) -> None:
+    def add_embeddings(self, tokens: int) -> float:
         self.embedding_tokens += tokens
         prices = PRICE_TABLE["embeddings"]
         cost = tokens * prices["in"] / 1_000_000
         self.cost_usd += cost
         self.breakdown.append({"kind": "embeddings", "tokens": tokens, "cost_usd": cost})
+        return cost
 
-    def add_compression(self, tokens: int) -> None:
+    def add_compression(self, tokens: int) -> float:
         self.compression_tokens += tokens
         prices = PRICE_TABLE["compression"]
         cost = tokens * prices["in"] / 1_000_000
         self.cost_usd += cost
         self.breakdown.append({"kind": "compression", "tokens": tokens, "cost_usd": cost})
+        return cost
+
+    def add_cache_hit(self, tokens: int) -> None:
+        """Record reused tokens without charging provider usage."""
+        self.tokens_cached += tokens
+        self.breakdown.append(
+            {"kind": "cache_hit", "tokens_cached": tokens, "cost_usd": 0.0}
+        )
 
     def snapshot_tokens(self) -> dict[str, int]:
         return {"in": self.tokens_in, "out": self.tokens_out, "cached": self.tokens_cached}

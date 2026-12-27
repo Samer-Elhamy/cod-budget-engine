@@ -41,7 +41,7 @@ if not settings.is_sqlite:
     @event.listens_for(Session, "after_begin")
     def _set_tenant_rls(session, _transaction, connection):  # type: ignore[no-untyped-def]
         tid = tenant_context.get()
-        if tid:
+        if tid and connection.dialect.name != "sqlite":
             connection.execute(
                 text("SELECT set_config('app.tenant_id', :tid, true)"),
                 {"tid": tid},

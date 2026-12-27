@@ -71,3 +71,10 @@ def test_prompt_freeze_when_locked():
 def test_prompt_hashes_available():
     for name in PROMPT_FILES:
         assert len(file_hash(name)) == 64
+
+
+def test_metrics_summary_accepts_simulator_refusal_rate():
+    summary = or_tools.metrics_summary(
+        {"weekly_totals": [{"profit": 10, "refusal_rate": 0.42, "spend": 100}]}
+    )
+    assert summary["reject_rate"] == 0.42

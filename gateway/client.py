@@ -66,7 +66,7 @@ class Gateway:
         return True
 
     def _call_litellm(self, model: str, messages: list[dict[str, Any]], temperature: float) -> dict[str, Any]:
-        if self.config.replay_mode or model.startswith("fake/") or self.config.fake_only:
+        if model.startswith("fake/"):
             return fake_completion(messages, model=model)
         try:
             import litellm
@@ -88,13 +88,14 @@ class Gateway:
                 "tokens_cached": 0,
                 "cached": False,
             }
-        except Exception:
-            return fake_completion(messages, model="fake/text-gen")
+        except Exception as exc:
+            raise RuntimeError(f"LLM provider call failed for model {model}: {exc}") from exc
 
     def complete(self, req: CompletionRequest) -> CompletionResult:
         cfg = self.config
         mechanisms: dict[str, bool] = {}
         tenant = req.tenant_id
+        request_cost_usd = 0.0
 
         if cfg.enable_voi and not req.skip_voi:
             conf = voi_gate.estimate_d0_confidence(req.state)
@@ -115,71 +116,76 @@ class Gateway:
         if cfg.enable_compression:
             messages, comp_tokens = compression.compress_messages(messages)
             if comp_tokens:
-                self.meter.add_compression(comp_tokens)
+                request_cost_usd += self.meter.add_compression(comp_tokens)
                 mechanisms["compression"] = True
 
-        model = req.model or cascade.ordered_models(cfg.models, cfg.fake_only)[0]
-        norm = normalize_prompt(messages, model, temperature=req.temperature)
-        exact_key = exact_cache_key(messages, model, temperature=req.temperature)
-        replay_id = self.replay.replay_id(messages, model)
+        available_models = cascade.ordered_models(cfg.models, cfg.fake_only)
+        if cfg.fake_only:
+            model = "fake/text-gen"
+        elif req.model:
+            model = req.model
+        elif available_models:
+            model = available_models[0]
+        else:
+            raise RuntimeError("No provider model is configured for this gateway mode")
+        norm = normalize_prompt(messages, model, tenant_id=tenant, temperature=req.temperature)
+        exact_key = exact_cache_key(messages, model, tenant_id=tenant, temperature=req.temperature)
+        replay_id = self.replay.replay_id(messages, model, tenant_id=tenant)
 
         if cfg.replay_mode:
             recorded = self.replay.load(replay_id)
             if recorded:
                 mechanisms["replay"] = True
-                self.meter.add_llm(
-                    recorded.get("model", model),
-                    0,
-                    0,
-                    recorded.get("tokens_cached", 0),
-                )
+                self.meter.add_cache_hit(recorded.get("tokens_cached", 0))
                 return CompletionResult(
                     content=recorded["content"],
                     model=recorded.get("model", model),
                     tokens={"in": 0, "out": 0, "cached": recorded.get("tokens_cached", 0)},
-                    cost_usd=0.0,
+                    cost_usd=request_cost_usd,
                     cached=True,
                     replay_id=replay_id,
                     mechanisms=mechanisms,
                 )
+            raise RuntimeError(f"No replay fixture found for request {replay_id}")
 
         def _do_call() -> CompletionResult:
-            nonlocal model
+            nonlocal model, request_cost_usd
             validate_fn = req.validate_response or self._validate_default
 
             if cfg.enable_cache:
                 hit = self.cache.get_exact(exact_key)
                 if hit:
                     mechanisms["cache_exact"] = True
-                    self.meter.add_llm(model, 0, 0, hit.get("tokens_in", 0) + hit.get("tokens_out", 0))
+                    cached_tokens = hit.get("tokens_in", 0) + hit.get("tokens_out", 0)
+                    self.meter.add_cache_hit(cached_tokens)
                     return CompletionResult(
                         content=hit["content"],
                         model=model,
                         tokens={"in": 0, "out": 0, "cached": hit.get("tokens_in", 0) + hit.get("tokens_out", 0)},
-                        cost_usd=0.0,
+                        cost_usd=request_cost_usd,
                         cached=True,
                         replay_id=replay_id,
                         mechanisms=mechanisms,
                     )
                 if cfg.enable_semantic_cache:
-                    sem_hit, emb_tokens = self.cache.get_semantic(norm)
-                    self.meter.add_embeddings(emb_tokens)
+                    sem_hit, emb_tokens = self.cache.get_semantic(norm, tenant_id=tenant)
+                    request_cost_usd += self.meter.add_embeddings(emb_tokens)
                     if sem_hit:
                         mechanisms["cache_semantic"] = True
                         cached_tok = sem_hit.get("tokens_in", 0) + sem_hit.get("tokens_out", 0)
-                        self.meter.add_llm(model, 0, 0, cached_tok)
+                        self.meter.add_cache_hit(cached_tok)
                         return CompletionResult(
                             content=sem_hit["content"],
                             model=model,
                             tokens={"in": 0, "out": 0, "cached": cached_tok},
-                            cost_usd=0.0,
+                            cost_usd=request_cost_usd,
                             cached=True,
                             replay_id=replay_id,
                             mechanisms=mechanisms,
                         )
 
             models = cascade.ordered_models(cfg.models, cfg.fake_only)
-            if req.model:
+            if req.model and not cfg.fake_only:
                 models = [req.model] + [m for m in models if m != req.model]
 
             def call_one(m: str) -> dict[str, Any]:
@@ -196,7 +202,7 @@ class Gateway:
 
             if cfg.enable_cost_meter:
                 mechanisms["cost_meter"] = True
-                self.meter.add_llm(
+                request_cost_usd += self.meter.add_llm(
                     model,
                     raw.get("tokens_in", 0),
                     raw.get("tokens_out", 0),
@@ -205,7 +211,7 @@ class Gateway:
 
             if cfg.enable_halting:
                 tok = raw.get("tokens_in", 0) + raw.get("tokens_out", 0)
-                self.halting.record(tenant or "default", self.meter.cost_usd, tok)
+                self.halting.record(tenant or "default", request_cost_usd, tok)
 
             payload = {
                 "content": raw["content"],
@@ -214,7 +220,7 @@ class Gateway:
                 "tokens_out": raw.get("tokens_out", 0),
             }
             if cfg.enable_cache:
-                self.cache.put(exact_key, norm, payload)
+                self.cache.put(exact_key, norm, payload, tenant_id=tenant)
 
             if cfg.enable_replay and not cfg.replay_mode:
                 self.replay.save(
@@ -233,7 +239,7 @@ class Gateway:
                         "replay_id": replay_id,
                         "model": model,
                         "tokens": payload,
-                        "cost_usd": self.meter.cost_usd,
+                        "cost_usd": request_cost_usd,
                     },
                 )
                 mechanisms["ledger"] = True
@@ -246,7 +252,7 @@ class Gateway:
                     "out": raw.get("tokens_out", 0),
                     "cached": raw.get("tokens_cached", 0),
                 },
-                cost_usd=self.meter.cost_usd,
+                cost_usd=request_cost_usd,
                 cached=bool(raw.get("cached")),
                 replay_id=replay_id,
                 mechanisms=mechanisms,

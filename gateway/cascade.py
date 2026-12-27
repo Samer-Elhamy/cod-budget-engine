@@ -1,4 +1,4 @@
-"""Model cascade: cheap models first, stronger on validation failure."""
+"""Model cascade: real providers first; fake mode must be explicit."""
 
 from __future__ import annotations
 
@@ -6,12 +6,10 @@ from typing import Any, Callable
 
 
 def ordered_models(models: list[str], fake_only: bool) -> list[str]:
-    if fake_only:
-        fake = [m for m in models if m.startswith("fake/")]
-        return fake or ["fake/text-gen"]
-    rest = [m for m in models if not m.startswith("fake/")]
     fake = [m for m in models if m.startswith("fake/")]
-    return fake + rest or ["fake/text-gen"]
+    if fake_only:
+        return fake or ["fake/text-gen"]
+    return [m for m in models if not m.startswith("fake/")]
 
 
 def cascade_complete(
@@ -26,7 +24,7 @@ def cascade_complete(
             if validate_fn(result):
                 result["model_used"] = model
                 return result
-        except Exception as e:  # noqa: BLE001 — cascade tries next model
+        except Exception as e:  # noqa: BLE001 — try the next configured real provider
             last_err = e
             continue
     if last_err:

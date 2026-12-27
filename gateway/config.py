@@ -28,7 +28,6 @@ def _int(name: str, default: int) -> int:
 
 
 DEFAULT_MODELS = (
-    "fake/text-gen,"
     "gemini/gemini-2.0-flash,"
     "gpt-4o-mini,"
     "deepseek/deepseek-chat,"
@@ -60,7 +59,7 @@ class GatewayConfig:
 
     @classmethod
     def from_env(cls) -> GatewayConfig:
-        models_raw = os.environ.get("GATEWAY_MODELS", ",".join(DEFAULT_MODELS.split(",")))
+        models_raw = os.environ.get("GATEWAY_MODELS", DEFAULT_MODELS)
         models = [m.strip() for m in models_raw.split(",") if m.strip()]
         mode = os.environ.get("GATEWAY_MODE", "").strip().lower()
         replay = mode == "replay" or _bool("GATEWAY_REPLAY", False)
@@ -74,7 +73,7 @@ class GatewayConfig:
                 "ANTHROPIC_API_KEY",
             )
         )
-        fake_only = not has_real_key or _bool("GATEWAY_FAKE_ONLY", not has_real_key)
+        fake_only = not has_real_key or _bool("GATEWAY_FAKE_ONLY", False)
         if fake_only and not any(m.startswith("fake/") for m in models):
             models = ["fake/text-gen"] + [m for m in models if not m.startswith("fake/")]
         return cls(
