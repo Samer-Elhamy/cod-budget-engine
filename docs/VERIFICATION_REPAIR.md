@@ -17,7 +17,7 @@ The piecewise-linear curve is an approximation, not a proof of a global optimum 
 
 - Product history rows already contain attributed spend. The estimator no longer applies the attribution share a second time.
 - History orders are counted in units, not item rows.
-- Only delivered revenue contributes to history revenue. Refused orders do not inflate ROAS; returned orders are represented as delivered-and-returned volume with revenue reversed.
+- Only delivered revenue contributes to history revenue. Refused orders do not inflate ROAS. Return refunds are stored separately in `returned_revenue`, so a refund larger than current-week sales cannot create an invalid negative `revenue` field. Baseline ROAS uses `revenue - returned_revenue`.
 - Return-rate estimation uses mature history with a 14-day observation window and a weak Beta prior centered at four percent. Recent weeks are excluded while their return outcomes are still immature.
 
 Unknown shipment statuses are not silently treated as delivered. The ingestion pipeline must normalize provider-specific statuses for revenue to be recognized.
@@ -25,10 +25,10 @@ Unknown shipment statuses are not silently treated as delivered. The ingestion p
 ## Simulation accounting
 
 - Weekly demand is converted to a daily demand component once. Daily conversion signals remain daily values.
-- Core-size stockout penalties now affect the demand component used to sample orders.
+- Inventory availability is applied at the size-allocation step only. The simulator does not also shrink demand for the same stockout, avoiding double-penalizing one missing size.
 - Shipping cost is charged per fulfilled order attempt, refusal cost is charged only for refused orders, and refusal probability is not multiplied into realized delivered counts a second time.
 - Refused inventory returns to the same product and size.
-- Post-delivery returns reverse the settled COD receipt and the original contribution, restore inventory to the original product/size, and reduce history revenue when the return matures.
+- Post-delivery returns reverse the settled COD receipt and the original contribution, restore inventory to the original product/size, and record refund value separately from gross revenue when the return matures.
 - Operating cash is reduced by ad spend, outbound shipping, and refusal handling as those outflows occur.
 
 ## PostgreSQL tenant isolation

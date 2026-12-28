@@ -213,6 +213,8 @@ def test_history_uses_delivered_net_revenue_and_unit_counts():
     assert by_product["P-1"]["refused"] == 1
     assert by_product["P-1"]["returned"] == 1
     assert by_product["P-1"]["revenue"] == 500.0
+    assert by_product["P-1"]["returned_revenue"] == 300.0
+    assert by_product["P-1"]["returned_revenue"] == 300.0
     assert by_product["P-2"]["orders"] == 1
     assert by_product["P-2"]["delivered"] == 1
     assert by_product["P-2"]["revenue"] == 250.0

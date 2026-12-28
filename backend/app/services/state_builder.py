@@ -172,7 +172,7 @@ def _history_from_payload(payload: dict[str, Any], attribution_matrix: dict[str,
             "week_start": week, "product_id": product_id, "ad_set_id": ad_set_id,
             "spend": 0.0, "impressions": 0, "clicks": 0, "orders": 0,
             "delivered": 0, "refused": 0, "returned": 0, "revenue": 0.0,
-            "size_sales": {},
+            "returned_revenue": 0.0, "size_sales": {},
         })
 
     for row in payload.get("ad_spend") or []:
@@ -224,10 +224,10 @@ def _history_from_payload(payload: dict[str, Any], attribution_matrix: dict[str,
                 "out for delivery", "in_delivery", "لم يتم التسليم", "فشل التوصيل"
             ))
             for status in statuses
-        ) or is_returned
+        )
 
-        # A returned order was delivered first. It remains part of delivered
-        # volume, but its returned revenue must not inflate ROAS.
+        # A return status alone can mean return-to-sender. Count a delivery
+        # only when an explicit delivery status is present.
         is_refused_only = is_refused and not is_delivered
         for item in items:
             product_id = str(item.get("product_id") or "")
@@ -241,6 +241,8 @@ def _history_from_payload(payload: dict[str, Any], attribution_matrix: dict[str,
                 line_revenue = float(order.get("total") or 0) * quantity / total_qty
             if is_delivered and not is_returned:
                 bucket["revenue"] += line_revenue
+            elif is_delivered and is_returned:
+                bucket["returned_revenue"] += line_revenue
             size = str(item.get("size") or "unknown")
             bucket["size_sales"][size] = bucket["size_sales"].get(size, 0) + quantity
             bucket["delivered"] += quantity if is_delivered else 0

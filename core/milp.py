@@ -21,6 +21,7 @@ from core.reasons import reason_ar
 DISCOUNT_LEVELS = (0.0, 0.1, 0.2, 0.3)
 DEFAULT_RETURN_RATE = 0.04
 DEFAULT_G_MAX = 2.5
+N_SEGMENTS = 6
 OPTIMIZATION_ITERATIONS = 5
 
 
@@ -493,6 +494,23 @@ def plan_milp(
         if new_discounts == discounts:
             break
         discounts = new_discounts
+
+    # The last outer-loop iteration may have changed discounts after solving.
+    # Re-solve once so the returned allocations always correspond to the returned
+    # discount vector.
+    allocation_values = _solve_allocation(
+        active=active,
+        shares=shares,
+        products=products,
+        estimates=est,
+        discounts=discounts,
+        budget=budget,
+        cash_cap=cash_cap,
+        max_change=max_change,
+        min_budget=float(c["min_budget_per_adset"]) if c.get("min_budget_per_adset") is not None else None,
+        max_budget=float(c["max_budget_per_adset"]) if c.get("max_budget_per_adset") is not None else None,
+        pinned=pinned,
+    )
 
     spend_by_adset = {
         ad_set["id"]: allocation_values[i] for i, ad_set in enumerate(active)

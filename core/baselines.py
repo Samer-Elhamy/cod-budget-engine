@@ -20,7 +20,8 @@ def _roas_by_adset(state: dict[str, Any]) -> dict[str, float]:
             continue
         g = r["ad_set_id"]
         spend[g] = spend.get(g, 0.0) + float(r["spend"])
-        rev[g] = rev.get(g, 0.0) + float(r["revenue"])
+        net_revenue = float(r["revenue"]) - float(r.get("returned_revenue", 0.0))
+        rev[g] = rev.get(g, 0.0) + net_revenue
     out = {}
     for g in state["ad_sets"]:
         s = spend.get(g["id"], 0.0)

@@ -36,16 +36,11 @@ def expected_daily_orders(
     daily_conversion_signal: float,
     *,
     days_per_week: int = 7,
-    core_stockout: bool = False,
-    stockout_penalty: float = 0.35,
 ) -> float:
-    """Convert the weekly demand estimate + daily conversion signal to a daily rate."""
-    eligible_weekly_demand = max(float(weekly_demand), 0.0)
-    if core_stockout:
-        eligible_weekly_demand *= 1.0 - min(max(float(stockout_penalty), 0.0), 1.0)
+    """Convert a weekly demand estimate and daily conversion signal to a daily rate."""
     days = max(int(days_per_week), 1)
     return max(
-        0.1 * eligible_weekly_demand / days
+        0.1 * max(float(weekly_demand), 0.0) / days
         + 0.9 * max(float(daily_conversion_signal), 0.0),
         0.0,
     )
@@ -180,12 +175,13 @@ def simulate_week(
             core_oos = any(
                 pr.inventory.get(size, 0) <= 0 for size in meta.get("core_sizes", [])
             )
+            # Apply stockout loss at the actual size-allocation step below.
+            # Do not also reduce expected orders here, or the same stockout would
+            # be penalized twice.
             orders_float = expected_daily_orders(
                 demand,
                 conv_signal,
                 days_per_week=config.days_per_week,
-                core_stockout=core_oos,
-                stockout_penalty=config.size_stockout_penalty,
             )
             # demand is a weekly estimate; conv_signal is already a daily conversion rate.
             orders = int(rng.poisson(max(orders_float, 0.01)))
@@ -299,6 +295,7 @@ def simulate_week(
                     "refused": 0,
                     "returned": 0,
                     "revenue": 0.0,
+                    "returned_revenue": 0.0,
                     "size_sales": defaultdict(int),
                 }
             row = accum[key]
@@ -370,10 +367,11 @@ def simulate_week(
                         "refused": 0,
                         "returned": 0,
                         "revenue": 0.0,
+                        "returned_revenue": 0.0,
                         "size_sales": defaultdict(int),
                     }
                 accum[key]["returned"] += 1
-                accum[key]["revenue"] -= refund_revenue
+                accum[key]["returned_revenue"] += refund_revenue
             else:
                 new_ret.append(
                     (
@@ -404,6 +402,7 @@ def simulate_week(
                 "refused": row["refused"],
                 "returned": row["returned"],
                 "revenue": round(row["revenue"], 2),
+                "returned_revenue": round(row["returned_revenue"], 2),
                 "size_sales": ss,
             }
         )
