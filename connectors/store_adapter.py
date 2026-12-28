@@ -42,5 +42,8 @@ class StoreAdapter(ABC):
 
 
 CANONICAL_KINDS = frozenset(
-    {"orders", "inventory", "ad_spend", "shipments", "meta_report", "tiktok_report"}
+    {
+        "orders", "order_items", "products", "inventory", "ad_spend",
+        "shipments", "meta_report", "tiktok_report", "google_ads",
+    }
 )

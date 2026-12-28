@@ -18,4 +18,6 @@ class TikTokCsvAdapter(StoreAdapter):
     def parse_upload(self, content: bytes, filename: str, kind: str) -> CanonicalBundle:
         bundle = self._csv.parse_upload(content, filename, kind)
         bundle.meta["source"] = "tiktok_csv"
+        for row in bundle.ad_spend:
+            row["platform"] = "tiktok"
         return bundle

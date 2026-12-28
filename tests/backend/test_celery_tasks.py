@@ -83,7 +83,10 @@ def test_connector_sync_and_monthly_report_tasks_execute_and_persist(
     monkeypatch.setattr(task_module, "get_adapter", lambda _name: FakeAdapter())
 
     sync_result = task_module.sync_connector_task.run(store_id, "shopify")
-    assert sync_result == {"ok": True, "rows": 1}
+    assert sync_result["ok"] is True
+    assert sync_result["rows"] == 1
+    assert sync_result["batch_id"]
+    assert sync_result["meta"] == {}
 
     with Session(test_engine) as session:
         snapshot = session.exec(

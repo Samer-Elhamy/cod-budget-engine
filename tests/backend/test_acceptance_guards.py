@@ -14,7 +14,7 @@ def test_demo_state_is_not_used_when_demo_mode_is_disabled(
     from backend.app.services import state_builder
 
     monkeypatch.setattr(state_builder.settings, "ALLOW_DEMO_DATA", False)
-    store_id = client.get("/api/v1/stores", headers=owner_headers).json()["data"][0]["id"]
+    store_id = client.get("/api/v1/stores", headers=owner_headers).json()[0]["id"]
     response = client.post(
         f"/api/v1/stores/{store_id}/plan/generate",
         headers=owner_headers,
@@ -37,7 +37,7 @@ def test_plan_validator_failure_prevents_persistence(
         return decision
 
     monkeypatch.setattr(plan_service, "plan_week", invalid_plan)
-    store_id = client.get("/api/v1/stores", headers=owner_headers).json()["data"][0]["id"]
+    store_id = client.get("/api/v1/stores", headers=owner_headers).json()[0]["id"]
     response = client.post(
         f"/api/v1/stores/{store_id}/plan/generate",
         headers=owner_headers,
@@ -46,11 +46,10 @@ def test_plan_validator_failure_prevents_persistence(
     assert "TEST_BLOCK" in response.text
 
     persisted = client.get(f"/api/v1/stores/{store_id}/plan", headers=owner_headers)
-    assert persisted.status_code == 200
-    assert persisted.json()["plan"] is None
+    assert persisted.status_code == 404
     pending = client.get(
         f"/api/v1/stores/{store_id}/recommendations?status=pending",
         headers=owner_headers,
     )
     assert pending.status_code == 200
-    assert pending.json()["count"] == 0
+    assert pending.json() == []

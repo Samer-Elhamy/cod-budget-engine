@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+import json
 
 from agents import guard, trigger
 from agents.team import run_team
@@ -10,7 +10,6 @@ from agents.roles.base import run_agent_step
 from gateway.client import CompletionRequest, get_gateway, parse_json_content
 from agents import number_guard
 from agents.prompts import load as load_prompt
-import json
 
 try:
     from contracts import validate as validate_contract
@@ -43,7 +42,11 @@ def ask_team(
     return result
 
 
-def translate_constraints(message: str, state: dict) -> dict:
+def translate_constraints(
+    message: str,
+    state: dict,
+    tenant_id: str | None = None,
+) -> dict:
     g = guard.check(message)
     if not g["safe"]:
         raise ValueError(f"Message blocked by guard: {g['reasons']}")
@@ -54,7 +57,13 @@ def translate_constraints(message: str, state: dict) -> dict:
         {"role": "user", "content": message},
     ]
     res = gw.complete(
-        CompletionRequest(messages=messages, state=state, skip_voi=True),
+        CompletionRequest(
+            messages=messages,
+            tenant_id=tenant_id,
+            state=state,
+            question=message,
+            skip_voi=True,
+        ),
     )
     parsed = parse_json_content(res.content)
     if not isinstance(parsed, dict):
@@ -68,7 +77,11 @@ def translate_constraints(message: str, state: dict) -> dict:
     return parsed
 
 
-def creative(brief: str, state: dict) -> dict:
+def creative(
+    brief: str,
+    state: dict,
+    tenant_id: str | None = None,
+) -> dict:
     g = guard.check(brief)
     if not g["safe"]:
         return {"angles": [], "offers": [], "trace": [], "cost": 0.0, "blocked": True}
@@ -78,14 +91,15 @@ def creative(brief: str, state: dict) -> dict:
         brief,
         state,
         tool_results,
-        None,
+        tenant_id,
         "creative.txt",
     )
     return {
         "angles": out.get("angles", []),
         "offers": out.get("offers", []),
         "trace": [trace],
-        "cost": trace.get("cost_usd", 0.0),
+        "cost": float(trace.get("cost_usd", 0.0)),
+        "blocked": False,
     }
 
 

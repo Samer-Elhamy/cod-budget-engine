@@ -80,7 +80,9 @@ def _state_from_canonical(store: Store, payload: dict[str, Any], week_start: str
 
     ad_sets = [
         {
-            "id": ad_set_id, "name": ad_set_id, "spend_last_week": spend,
+            "id": ad_set_id,
+            "name": ad_set_id,
+            "spend_last_week": spend,
             "product_ids": list((attribution.matrix.get(ad_set_id) or {}).keys()),
             "status": "active",
         }
@@ -163,15 +165,26 @@ def _contract_state(state: dict[str, Any]) -> dict[str, Any]:
     return cleaned
 
 
-def _history_from_payload(payload: dict[str, Any], attribution_matrix: dict[str, dict[str, float]]) -> list[dict[str, Any]]:
+def _history_from_payload(
+    payload: dict[str, Any],
+    attribution_matrix: dict[str, dict[str, float]],
+) -> list[dict[str, Any]]:
     buckets: dict[tuple[str, str, str], dict[str, Any]] = {}
 
     def bucket_for(week: str, product_id: str, ad_set_id: str) -> dict[str, Any]:
         key = (week, product_id, ad_set_id)
         return buckets.setdefault(key, {
-            "week_start": week, "product_id": product_id, "ad_set_id": ad_set_id,
-            "spend": 0.0, "impressions": 0, "clicks": 0, "orders": 0,
-            "delivered": 0, "refused": 0, "returned": 0, "revenue": 0.0,
+            "week_start": week,
+            "product_id": product_id,
+            "ad_set_id": ad_set_id,
+            "spend": 0.0,
+            "impressions": 0,
+            "clicks": 0,
+            "orders": 0,
+            "delivered": 0,
+            "refused": 0,
+            "returned": 0,
+            "revenue": 0.0,
             "size_sales": {},
         })
 
@@ -190,37 +203,81 @@ def _history_from_payload(payload: dict[str, Any], attribution_matrix: dict[str,
     for item in payload.get("order_items") or []:
         items_by_order.setdefault(str(item.get("order_id")), []).append(item)
 
-    shipment_by_order: dict[str, str] = {}
-    for shipment in payload.get("shipments") or []:
-        order_id = str(shipment.get("order_id") or "")
-        if order_id:
-            shipment_by_order[order_id] = str(shipment.get("status") or "").lower()
+    shipment_events: dict[str, list[tuple[str, int, str]]] = {}
+    for index, shipment in enumerate(payload.get("shipments") or []):
+        order_id = str(shipment.get("order_id") or "").strip()
+        if not order_id:
+            continue
+        stamp = str(
+            shipment.get("updated_at")
+            or shipment.get("created_at")
+            or shipment.get("delivered_at")
+            or ""
+        )
+        shipment_events.setdefault(order_id, []).append(
+            (stamp, index, str(shipment.get("status") or "").strip().lower())
+        )
 
     for order in payload.get("orders") or []:
         order_id = str(order.get("id") or order.get("order_id") or "")
         items = items_by_order.get(order_id) or []
         ad_set_id = str(order.get("ad_set_id") or order.get("utm_campaign") or "").strip()
-        week = _week_for(order.get("order_date"))
+        week = _week_for(order.get("order_date") or order.get("created_at"))
         if not ad_set_id or not week or not items:
             continue
+
+        status_events = shipment_events.get(order_id) or []
+        raw_status = (
+            max(status_events, key=lambda item: (item[0], item[1]))[2]
+            if status_events
+            else str(order.get("shipping_status") or order.get("status") or "").strip().lower()
+        )
+        status = _classify_status(raw_status)
+
         total_qty = sum(max(1, int(item.get("quantity") or 1)) for item in items)
-        status = shipment_by_order.get(order_id, "")
+        product_totals: dict[str, dict[str, Any]] = {}
         for item in items:
-            product_id = str(item.get("product_id") or "")
+            product_id = str(item.get("product_id") or "").strip()
             if not product_id:
                 continue
             quantity = max(1, int(item.get("quantity") or 1))
+            entry = product_totals.setdefault(product_id, {"quantity": 0, "revenue": 0.0, "sizes": {}})
+            entry["quantity"] += quantity
+            line_revenue = float(item.get("line_total") or 0)
+            if not line_revenue:
+                line_revenue = float(order.get("total") or 0) * quantity / max(1, total_qty)
+            entry["revenue"] += line_revenue
+            size = str(item.get("size") or "unknown")
+            entry["sizes"][size] = entry["sizes"].get(size, 0) + quantity
+
+        for product_id, totals in product_totals.items():
             bucket = bucket_for(week, product_id, ad_set_id)
             bucket["orders"] += 1
-            line_revenue = float(item.get("line_total") or 0)
-            bucket["revenue"] += line_revenue if line_revenue else float(order.get("total") or 0) * quantity / total_qty
-            size = str(item.get("size") or "unknown")
-            bucket["size_sales"][size] = bucket["size_sales"].get(size, 0) + quantity
-            bucket["delivered"] += int("deliver" in status and "undeliver" not in status)
-            bucket["refused"] += int("refus" in status or "رفض" in status)
-            bucket["returned"] += int("return" in status or "مرتج" in status)
+            if status == "delivered":
+                bucket["delivered"] += 1
+                bucket["revenue"] += totals["revenue"]
+            elif status == "refused":
+                bucket["refused"] += 1
+            elif status == "returned":
+                bucket["returned"] += 1
+            for size, quantity in totals["sizes"].items():
+                bucket["size_sales"][size] = bucket["size_sales"].get(size, 0) + quantity
 
-    return sorted(buckets.values(), key=lambda row: (row["week_start"], row["ad_set_id"], row["product_id"]))
+    return sorted(
+        buckets.values(),
+        key=lambda row: (row["week_start"], row["ad_set_id"], row["product_id"]),
+    )
+
+
+def _classify_status(raw: str) -> str | None:
+    value = raw.casefold()
+    if any(token in value for token in ("return", "مرتج")):
+        return "returned"
+    if any(token in value for token in ("refus", "رفض")):
+        return "refused"
+    if ("deliver" in value and "undeliver" not in value) or "fulfilled" in value or "completed" in value or "تم التسليم" in value:
+        return "delivered"
+    return None
 
 
 def _week_for(raw_date: Any) -> str | None:
@@ -235,8 +292,10 @@ def _week_for(raw_date: Any) -> str | None:
 
 def save_plan(session: Session, store: Store, decision: dict[str, Any]) -> WeeklyPlan:
     plan = WeeklyPlan(
-        tenant_id=store.tenant_id, store_id=store.id,
-        week_start=decision["week_start"], decision=decision,
+        tenant_id=store.tenant_id,
+        store_id=store.id,
+        week_start=decision["week_start"],
+        decision=decision,
     )
     session.add(plan)
     return plan

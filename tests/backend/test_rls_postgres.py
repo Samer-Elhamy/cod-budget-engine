@@ -14,7 +14,7 @@ from backend.app.models import (
 
 
 @pytest.mark.postgres
-def test_postgres_rls_denies_cross_tenant_reads_and_writes_and_audit_mutation() -> None:
+def test_postgres_rls_denies_cross_tenant_and_same_tenant_cross_store_reads_and_writes() -> None:
     url = os.environ.get("DATABASE_URL", "")
     if not url.startswith("postgresql"):
         pytest.skip("DATABASE_URL postgres غير متاح")
@@ -35,7 +35,6 @@ def test_postgres_rls_denies_cross_tenant_reads_and_writes_and_audit_mutation() 
         role=UserRole.store_owner,
     )
 
-    # Trusted provisioning identity creates fixtures in FK order.
     with Session(engine, expire_on_commit=False) as session:
         session.execute(text(
             "SELECT set_config('app.user_id','system',true), "
@@ -47,15 +46,22 @@ def test_postgres_rls_denies_cross_tenant_reads_and_writes_and_audit_mutation() 
         store_a = Store(
             tenant_id=tenant_a.id, name="A", slug=f"rls-store-a-{uuid.uuid4().hex[:8]}",
         )
+        store_a_sibling = Store(
+            tenant_id=tenant_a.id, name="A sibling", slug=f"rls-store-as-{uuid.uuid4().hex[:8]}",
+        )
         store_b = Store(
             tenant_id=tenant_b.id, name="B", slug=f"rls-store-b-{uuid.uuid4().hex[:8]}",
         )
-        session.add_all([store_a, store_b])
+        session.add_all([store_a, store_a_sibling, store_b])
         session.flush()
 
         rec_a = Recommendation(
             tenant_id=tenant_a.id, store_id=store_a.id, week_start="2026-12-21",
             ad_set_id="A-1", status=RecommendationStatus.pending, payload={"budget": 10},
+        )
+        rec_sibling = Recommendation(
+            tenant_id=tenant_a.id, store_id=store_a_sibling.id, week_start="2026-12-21",
+            ad_set_id="A-SIBLING", status=RecommendationStatus.pending, payload={"budget": 15},
         )
         rec_b = Recommendation(
             tenant_id=tenant_b.id, store_id=store_b.id, week_start="2026-12-21",
@@ -73,7 +79,7 @@ def test_postgres_rls_denies_cross_tenant_reads_and_writes_and_audit_mutation() 
             tenant_id=tenant_a.id, store_id=store_a.id, user_id=user_a.id,
             role=UserRole.store_owner,
         ))
-        session.add_all([rec_a, rec_b, audit, changelog])
+        session.add_all([rec_a, rec_sibling, rec_b, audit, changelog])
         session.commit()
 
     with Session(engine) as session:
@@ -85,10 +91,25 @@ def test_postgres_rls_denies_cross_tenant_reads_and_writes_and_audit_mutation() 
         visible_stores = set(session.exec(select(Store.id)).all())
         visible_recommendations = set(session.exec(select(Recommendation.id)).all())
         assert store_a.id in visible_stores
+        assert store_a_sibling.id not in visible_stores
         assert store_b.id not in visible_stores
         assert rec_a.id in visible_recommendations
+        assert rec_sibling.id not in visible_recommendations
         assert rec_b.id not in visible_recommendations
         assert session.get(Recommendation, rec_b.id) is None
+
+    with pytest.raises(Exception):
+        with Session(engine) as session:
+            session.execute(text(
+                "SELECT set_config('app.user_id', :uid, true), "
+                "set_config('app.is_admin','false',true), "
+                "set_config('app.tenant_id', :tid, true)"
+            ), {"uid": str(user_a.id), "tid": str(tenant_a.id)})
+            session.add(WeeklyPlan(
+                tenant_id=tenant_a.id, store_id=store_a_sibling.id,
+                week_start="2026-12-21", decision={"attempt": "same-tenant-cross-store"},
+            ))
+            session.flush()
 
     with pytest.raises(Exception):
         with Session(engine) as session:

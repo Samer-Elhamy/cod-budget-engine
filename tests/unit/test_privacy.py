@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import os
 
 from privacy import scrub_record, scrub_text
@@ -24,8 +26,48 @@ def test_scrub_email():
     assert "user@example.com" not in t
 
 
-def test_scrub_record_hashes_customer():
-    os.environ["PII_SALT"] = "unit-test"
-    out = scrub_record({"customer_id": "abc-42", "note": "محمد أحمد"}, fields=["customer_id", "note"])
+def test_scrub_record_hashes_customer(monkeypatch):
+    monkeypatch.setenv("PII_SALT", "unit-test-salt-that-is-long-enough-32")
+    out = scrub_record(
+        {"customer_id": "abc-42", "note": "محمد أحمد"},
+        fields=["customer_id", "note"],
+    )
     assert out["customer_id"].startswith("cust_")
     assert out["customer_id"] != "abc-42"
+
+
+def test_scrub_recurses_through_nested_lists_and_sensitive_fields(monkeypatch):
+    monkeypatch.setenv("PII_SALT", "unit-test-salt-that-is-long-enough-32")
+    record = {
+        "orders": [
+            {
+                "customer": {
+                    "id": "customer-42",
+                    "name": "John Doe",
+                    "email": "mona@example.com",
+                    "phone": "01012345678",
+                    "address": "Cairo",
+                }
+            },
+            ["اتصل على 01012345678", {"user_id": "u-123"}],
+        ],
+        "safe_note": "internal note",
+    }
+    output = scrub_record(record)
+    serialized = str(output)
+    for private_value in (
+        "customer-42", "John Doe", "mona@example.com",
+        "01012345678", "Cairo", "u-123",
+    ):
+        assert private_value not in serialized
+    assert output["safe_note"] == "internal note"
+
+
+def test_scrub_only_changes_requested_top_level_fields(monkeypatch):
+    monkeypatch.setenv("PII_SALT", "unit-test-salt-that-is-long-enough-32")
+    output = scrub_record(
+        {"customer_id": "raw-1", "note": "user@example.com"},
+        fields=["customer_id"],
+    )
+    assert output["customer_id"].startswith("cust_")
+    assert output["note"] == "user@example.com"

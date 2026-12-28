@@ -4,32 +4,74 @@ import io
 from datetime import date
 from typing import Any
 
-from jinja2 import Template
+from jinja2 import Environment
 from sqlmodel import Session, select
 
 from backend.app.models import Store, StoreDataSnapshot
 
-MONTHLY_TEMPLATE = Template(
+MONTHLY_TEMPLATE = Environment(autoescape=True).from_string(
     """<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head><meta charset="utf-8"/><title>تقرير شهري — {{ store_name }}</title>
-<style>body{font-family:Tahoma,sans-serif;margin:2rem;} table{border-collapse:collapse;width:100%} td,th{border:1px solid #ccc;padding:8px}</style>
+<style>body{font-family:Tahoma,sans-serif;margin:2rem;}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:8px;text-align:right}.muted{color:#666}</style>
 </head>
 <body>
 <h1>تقرير شهري — {{ month }}</h1>
 <h2>{{ store_name }}</h2>
-<p>الفترة: {{ month }}. تم احتساب المؤشرات من سجلات المتجر التي تقع تواريخها داخل الشهر.</p>
+<p>الفترة: {{ month }}. يتم فصل القيم الفعلية عن القيم التي لا تسمح البيانات بحسابها.</p>
 <ul>
-<li>صافي الربح التشغيلي التقديري بعد الشحن والرفض والإعلانات: {{ profit_after_refusal }}</li>
-<li>الكاش المحصل المسجل: {{ cash_collected }}</li>
+<li>إجمالي قيمة الطلبات المسجلة (قبل التسويات): {{ gross_sales }}</li>
+<li>صافي الربح التشغيلي التقديري: {{ profit_after_refusal }}</li>
+<li>الكاش المحصل من الطلبات المسلّمة: {{ cash_collected }}</li>
+<li>نسبة الرفض من الحالات المعروفة: {{ refusal_rate }}</li>
+<li>تغطية حالات الشحن: {{ shipment_coverage }}</li>
 <li>حالات نفاد المخزون التي تم تجنبها: {{ stockouts_avoided }}</li>
 <li>مقارنة Holdout: {{ holdout_comparison }}</li>
 </ul>
+{% if profit_note %}<p class="muted">{{ profit_note }}</p>{% endif %}
 <table><tr><th>المؤشر</th><th>القيمة</th></tr>
 {% for row in rows %}<tr><td>{{ row.label }}</td><td>{{ row.value }}</td></tr>{% endfor %}
 </table>
 </body></html>"""
 )
+
+
+def _classify_status(raw: Any) -> str | None:
+    value = str(raw or "").strip().casefold()
+    if any(token in value for token in ("return", "مرتج")):
+        return "returned"
+    if any(token in value for token in ("refus", "رفض")):
+        return "refused"
+    if ("deliver" in value and "undeliver" not in value) or "fulfilled" in value or "completed" in value or "تم التسليم" in value:
+        return "delivered"
+    return None
+
+
+def _order_statuses(orders: list[dict[str, Any]], shipments: list[dict[str, Any]]) -> dict[str, str | None]:
+    events: dict[str, list[tuple[str, int, str | None]]] = {}
+    for index, shipment in enumerate(shipments):
+        order_id = str(shipment.get("order_id") or "").strip()
+        if not order_id:
+            continue
+        stamp = str(
+            shipment.get("updated_at")
+            or shipment.get("created_at")
+            or shipment.get("delivered_at")
+            or ""
+        )
+        events.setdefault(order_id, []).append((stamp, index, _classify_status(shipment.get("status"))))
+    statuses: dict[str, str | None] = {}
+    for order in orders:
+        order_id = str(order.get("id") or order.get("order_id") or "")
+        if not order_id:
+            continue
+        rows = events.get(order_id) or []
+        statuses[order_id] = (
+            max(rows, key=lambda item: (item[0], item[1]))[2]
+            if rows
+            else _classify_status(order.get("shipping_status") or order.get("status"))
+        )
+    return statuses
 
 
 def monthly_report(session: Session, store: Store, month: str, fmt: str) -> tuple[bytes, str, str]:
@@ -49,47 +91,42 @@ def monthly_report(session: Session, store: Store, month: str, fmt: str) -> tupl
     payload = snapshot.payload if snapshot else {}
     orders = [
         order for order in payload.get("orders") or []
-        if str(order.get("order_date") or "")[:7] == month
+        if str(order.get("order_date") or order.get("created_at") or "")[:7] == month
     ]
+    shipments = payload.get("shipments") or []
     order_ids = {
         str(order.get("id") or order.get("order_id"))
-        for order in orders if order.get("id") or order.get("order_id")
+        for order in orders
+        if order.get("id") or order.get("order_id")
+    }
+    statuses = _order_statuses(orders, [
+        row for row in shipments if str(row.get("order_id") or "") in order_ids
+    ])
+    delivered_ids = {oid for oid, status in statuses.items() if status == "delivered"}
+    refused_ids = {oid for oid, status in statuses.items() if status == "refused"}
+    returned_ids = {oid for oid, status in statuses.items() if status == "returned"}
+    known_ids = delivered_ids | refused_ids | returned_ids
+    by_id = {
+        str(order.get("id") or order.get("order_id")): order
+        for order in orders
+        if order.get("id") or order.get("order_id")
     }
 
-    shipments: dict[str, list[dict[str, Any]]] = {}
-    for shipment in payload.get("shipments") or []:
-        order_id = str(shipment.get("order_id") or "")
-        if order_id in order_ids:
-            shipments.setdefault(order_id, []).append(shipment)
-
-    delivered_ids: set[str] = set()
-    refused_ids: set[str] = set()
-    returned_ids: set[str] = set()
-    for order_id, entries in shipments.items():
-        statuses = [str(entry.get("status") or "").lower() for entry in entries]
-        if any("return" in status or "مرتج" in status for status in statuses):
-            returned_ids.add(order_id)
-        elif any("refus" in status or "رفض" in status for status in statuses):
-            refused_ids.add(order_id)
-        elif any("deliver" in status and "undeliver" not in status for status in statuses):
-            delivered_ids.add(order_id)
-
-    by_id = {str(order.get("id") or order.get("order_id")): order for order in orders}
-    sales_total = sum(float(order.get("total") or 0) for order in orders)
+    gross_sales = sum(float(order.get("total") or 0) for order in orders)
     cash_values = [
-        float(by_id[order_id]["cash_collected"])
-        for order_id in delivered_ids
-        if order_id in by_id and by_id[order_id].get("cash_collected") not in (None, "")
+        float(by_id[oid]["cash_collected"])
+        for oid in delivered_ids
+        if oid in by_id and by_id[oid].get("cash_collected") not in (None, "")
     ]
-    cash_is_complete = bool(delivered_ids) and len(cash_values) == len(delivered_ids)
-    cash_collected = sum(cash_values) if cash_is_complete else None
+    cash_complete = bool(delivered_ids) and len(cash_values) == len(delivered_ids)
+    cash_collected = sum(cash_values) if cash_complete else None
 
     ad_spend = sum(
         float(row.get("spend") or 0)
         for row in payload.get("ad_spend") or []
         if str(row.get("date") or "")[:7] == month
     )
-    profit = _profit_after_refusal(
+    profit, profit_note = _profit_after_refusal(
         orders=orders,
         payload=payload,
         delivered_ids=delivered_ids,
@@ -97,23 +134,28 @@ def monthly_report(session: Session, store: Store, month: str, fmt: str) -> tupl
         returned_ids=returned_ids,
         ad_spend=ad_spend,
     )
-    status_ids = delivered_ids | refused_ids | returned_ids
-    refusal_rate = len(refused_ids) / len(status_ids) if status_ids else None
+    refusal_rate = len(refused_ids) / len(known_ids) if known_ids else None
+    shipment_coverage = len(known_ids) / len(by_id) if by_id else 0.0
 
     rows = [
-        {"label": "عدد الأوردرات", "value": len(orders)},
-        {"label": "إجمالي قيمة الأوردرات", "value": round(sales_total, 2)},
-        {"label": "إنفاق الإعلانات", "value": round(ad_spend, 2)},
-        {"label": "عدد الأوردرات المسلّمة", "value": len(delivered_ids)},
-        {"label": "عدد الأوردرات المرفوضة", "value": len(refused_ids)},
-        {"label": "عدد الأوردرات المرتجعة", "value": len(returned_ids)},
-        {"label": "معدل الرفض للحالات المعروفة", "value": f"{refusal_rate*100:.1f}%" if refusal_rate is not None else "غير متاح"},
+        {"label": "عدد الطلبات المسجلة", "value": len(orders)},
+        {"label": "الطلبات المسلّمة", "value": len(delivered_ids)},
+        {"label": "الطلبات المرفوضة", "value": len(refused_ids)},
+        {"label": "الطلبات المرتجعة", "value": len(returned_ids)},
+        {"label": "الطلبات بحالة غير محسومة", "value": len(by_id) - len(known_ids)},
+        {"label": "إجمالي قيمة الطلبات", "value": f"{gross_sales:,.2f} جنيه"},
+        {"label": "إنفاق الإعلانات", "value": f"{ad_spend:,.2f} جنيه"},
+        {"label": "نسبة الرفض من الحالات المعروفة", "value": f"{refusal_rate * 100:.1f}%" if refusal_rate is not None else "غير متاح"},
     ]
     context = {
         "store_name": store.name,
         "month": month,
-        "profit_after_refusal": f"{profit:,.2f} جنيه" if profit is not None else "غير متاح — بيانات التكلفة أو حالة الشحن غير مكتملة",
-        "cash_collected": f"{cash_collected:,.2f} جنيه" if cash_collected is not None else "غير متاح — لا توجد قيمة تحصيل فعلية كاملة لكل الأوردرات المسلّمة",
+        "gross_sales": f"{gross_sales:,.2f} جنيه",
+        "profit_after_refusal": f"{profit:,.2f} جنيه" if profit is not None else "غير متاح",
+        "profit_note": profit_note,
+        "cash_collected": f"{cash_collected:,.2f} جنيه" if cash_collected is not None else "غير متاح — لا توجد قيمة تحصيل فعلية كاملة لكل الطلبات المسلّمة",
+        "refusal_rate": f"{refusal_rate * 100:.1f}%" if refusal_rate is not None else "غير متاح",
+        "shipment_coverage": f"{shipment_coverage * 100:.1f}%",
         "stockouts_avoided": "غير متاح — لا توجد أحداث موثقة لهذا المؤشر",
         "holdout_comparison": "غير متاح — لا توجد نتائج Holdout مرتبطة بهذا المتجر والشهر",
         "rows": rows,
@@ -132,13 +174,17 @@ def _profit_after_refusal(
     refused_ids: set[str],
     returned_ids: set[str],
     ad_spend: float,
-) -> float | None:
+) -> tuple[float | None, str | None]:
     order_map = {
-        str(order.get("id") or order.get("order_id")): order for order in orders
+        str(order.get("id") or order.get("order_id")): order
+        for order in orders
+        if order.get("id") or order.get("order_id")
     }
-    if not orders or returned_ids or set(order_map) != (delivered_ids | refused_ids):
-        return None
-
+    classified = delivered_ids | refused_ids | returned_ids
+    if not orders or returned_ids:
+        return None, "لم يتم عرض ربح تقديري لأن بيانات المرتجعات لا تتضمن حتى الآن مبالغ الاسترداد وتكلفة معالجة المرتجع وكميات المخزون المستردة."
+    if set(order_map) != classified:
+        return None, "لم يتم عرض ربح تقديري لأن حالة الشحن غير مكتملة لكل الطلبات."
     products = {
         str(product.get("id") or product.get("product_id")): product
         for product in payload.get("products") or []
@@ -147,25 +193,25 @@ def _profit_after_refusal(
     for item in payload.get("order_items") or []:
         items_by_order.setdefault(str(item.get("order_id")), []).append(item)
     if not products or not items_by_order:
-        return None
+        return None, "لم يتم عرض ربح تقديري لأن بيانات المنتجات أو تفاصيل الطلبات غير مكتملة."
 
     profit = -ad_spend
     for order_id, order in order_map.items():
         items = items_by_order.get(order_id)
         if not items:
-            return None
+            return None, "لم يتم عرض ربح تقديري لأن بعض الطلبات لا تحتوي على تفاصيل المنتجات."
         total_qty = sum(max(1, int(item.get("quantity") or 1)) for item in items)
         for item in items:
             product = products.get(str(item.get("product_id") or ""))
             if not product:
-                return None
+                return None, "لم يتم عرض ربح تقديري لأن تكلفة أحد المنتجات غير موجودة."
             required = ("unit_cost", "ship_cost", "refusal_cost", "cod_fee_rate")
             if any(product.get(field) in (None, "") for field in required):
-                return None
+                return None, "لم يتم عرض ربح تقديري لأن حقول التكلفة أو رسوم التحصيل غير مكتملة."
             quantity = max(1, int(item.get("quantity") or 1))
             revenue = float(item.get("line_total") or 0)
             if not revenue:
-                revenue = float(order.get("total") or 0) * quantity / total_qty
+                revenue = float(order.get("total") or 0) * quantity / max(1, total_qty)
             profit -= float(product["ship_cost"]) * quantity
             if order_id in delivered_ids:
                 profit += revenue
@@ -173,7 +219,7 @@ def _profit_after_refusal(
                 profit -= revenue * float(product["cod_fee_rate"])
             else:
                 profit -= float(product["refusal_cost"]) * quantity
-    return round(profit, 2)
+    return round(profit, 2), None
 
 
 def _html_to_pdf(html: str) -> bytes:
