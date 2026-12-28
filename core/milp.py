@@ -349,8 +349,10 @@ def _solve_allocation(
         for product_id in products
         for width in segment_layout[product_id][0]
     ]
+    # HiGHS minimizes by default. Negating contribution slopes makes the
+    # equivalent objective explicit and avoids a sign/sense ambiguity.
     col_cost = [0.0] * n_adsets + [
-        slope
+        -slope
         for product_id in products
         for slope in segment_layout[product_id][1]
     ]
@@ -400,7 +402,7 @@ def _solve_allocation(
         row_indices,
         row_values,
     )
-    highs.changeObjectiveSense(highspy.ObjSense.kMaximize)
+    highs.changeObjectiveSense(highspy.ObjSense.kMinimize)
     highs.run()
 
     status = highs.getModelStatus()
