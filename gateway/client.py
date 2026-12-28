@@ -67,6 +67,8 @@ class Gateway:
 
     def _call_litellm(self, model: str, messages: list[dict[str, Any]], temperature: float) -> dict[str, Any]:
         if model.startswith("fake/"):
+            if not self.config.fake_only:
+                raise RuntimeError("Fake provider requested while fake mode is disabled")
             return fake_completion(messages, model=model)
         try:
             import litellm
@@ -76,16 +78,45 @@ class Gateway:
                 messages=messages,
                 temperature=temperature,
             )
-            choice = resp.choices[0].message.content or ""
-            usage = getattr(resp, "usage", None)
-            ti = getattr(usage, "prompt_tokens", 0) or 0
-            to = getattr(usage, "completion_tokens", 0) or 0
+
+            def read_value(obj: Any, key: str, default: Any = 0) -> Any:
+                if isinstance(obj, dict):
+                    return obj.get(key, default)
+                return getattr(obj, key, default)
+
+            choices = read_value(resp, "choices", []) or []
+            if not choices:
+                raise RuntimeError("LLM provider returned no choices")
+            message = read_value(choices[0], "message", {})
+            content = read_value(message, "content", "") or ""
+            usage = read_value(resp, "usage", None)
+            tokens_in = int(read_value(usage, "prompt_tokens", 0) or 0)
+            tokens_out = int(read_value(usage, "completion_tokens", 0) or 0)
+            details = read_value(usage, "prompt_tokens_details", None)
+            cached_tokens = int(read_value(details, "cached_tokens", 0) or 0)
+            if not cached_tokens:
+                cached_tokens = int(read_value(usage, "cache_read_input_tokens", 0) or 0)
+            cached_tokens = min(max(cached_tokens, 0), tokens_in)
+
+            provider_cost = None
+            hidden = read_value(resp, "_hidden_params", {}) or {}
+            if isinstance(hidden, dict):
+                provider_cost = hidden.get("response_cost")
+            if provider_cost is None:
+                try:
+                    provider_cost = litellm.completion_cost(completion_response=resp)
+                except Exception:
+                    provider_cost = None
+
             return {
-                "content": choice,
+                "content": content,
                 "model": model,
-                "tokens_in": ti,
-                "tokens_out": to,
-                "tokens_cached": 0,
+                "tokens_in": tokens_in,
+                "tokens_out": tokens_out,
+                "tokens_cached": cached_tokens,
+                "provider_cost_usd": (
+                    max(0.0, float(provider_cost)) if provider_cost is not None else None
+                ),
                 "cached": False,
             }
         except Exception as exc:
@@ -94,7 +125,8 @@ class Gateway:
     def complete(self, req: CompletionRequest) -> CompletionResult:
         cfg = self.config
         mechanisms: dict[str, bool] = {}
-        tenant = req.tenant_id
+        tenant = req.tenant_id or (req.state or {}).get("tenant_id") or (req.state or {}).get("store_id")
+        tenant = str(tenant) if tenant is not None else None
         request_cost_usd = 0.0
 
         if cfg.enable_voi and not req.skip_voi:
@@ -207,6 +239,7 @@ class Gateway:
                     raw.get("tokens_in", 0),
                     raw.get("tokens_out", 0),
                     raw.get("tokens_cached", 0),
+                    cost_usd_override=raw.get("provider_cost_usd"),
                 )
 
             if cfg.enable_halting:

@@ -42,16 +42,22 @@ class CostMeter:
         tokens_in: int,
         tokens_out: int,
         tokens_cached: int = 0,
+        cost_usd_override: float | None = None,
     ) -> float:
         self.tokens_in += tokens_in
         self.tokens_out += tokens_out
         self.tokens_cached += tokens_cached
         prices = _price_for_model(model)
-        cost = (
+        estimated_cost = (
             (tokens_in - tokens_cached) * prices["in"]
             + tokens_cached * prices["cached"]
             + tokens_out * prices["out"]
         ) / 1_000_000
+        cost = (
+            max(0.0, float(cost_usd_override))
+            if cost_usd_override is not None
+            else estimated_cost
+        )
         self.cost_usd += cost
         self.breakdown.append(
             {
@@ -61,24 +67,23 @@ class CostMeter:
                 "tokens_out": tokens_out,
                 "tokens_cached": tokens_cached,
                 "cost_usd": cost,
+                "cost_source": "provider" if cost_usd_override is not None else "price_table_estimate",
             }
         )
         return cost
 
     def add_embeddings(self, tokens: int) -> float:
+        """Record local pseudo-embedding work; no external API is billed."""
         self.embedding_tokens += tokens
-        prices = PRICE_TABLE["embeddings"]
-        cost = tokens * prices["in"] / 1_000_000
-        self.cost_usd += cost
-        self.breakdown.append({"kind": "embeddings", "tokens": tokens, "cost_usd": cost})
+        cost = 0.0
+        self.breakdown.append({"kind": "embeddings", "tokens": tokens, "cost_usd": cost, "cost_source": "local"})
         return cost
 
     def add_compression(self, tokens: int) -> float:
+        """Record local prompt compression; no external API is billed."""
         self.compression_tokens += tokens
-        prices = PRICE_TABLE["compression"]
-        cost = tokens * prices["in"] / 1_000_000
-        self.cost_usd += cost
-        self.breakdown.append({"kind": "compression", "tokens": tokens, "cost_usd": cost})
+        cost = 0.0
+        self.breakdown.append({"kind": "compression", "tokens": tokens, "cost_usd": cost, "cost_source": "local"})
         return cost
 
     def add_cache_hit(self, tokens: int) -> None:

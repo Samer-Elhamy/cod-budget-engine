@@ -44,6 +44,29 @@ def validate_decision(
             }
         )
 
+    max_spend_cash = max(0.0, cash - cash_floor)
+    cash_tolerance = 1.0 + 1e-6 * max_spend_cash
+    if budget_weekly > max_spend_cash + cash_tolerance:
+        violations.append(
+            {
+                "code": "CASH_BUDGET_INFEASIBLE",
+                "message_ar": (
+                    f"الميزانية الأسبوعية ({budget_weekly:.0f}) تتجاوز الكاش المتاح "
+                    f"بعد Cash Floor ({max_spend_cash:.0f})."
+                ),
+            }
+        )
+    if total > max_spend_cash + cash_tolerance:
+        violations.append(
+            {
+                "code": "CASH_SPEND_CAP",
+                "message_ar": (
+                    f"إجمالي الصرف ({total:.0f}) يتجاوز الكاش المتاح بعد Cash Floor "
+                    f"({max_spend_cash:.0f})."
+                ),
+            }
+        )
+
     for g_id in active_ids:
         if g_id not in alloc_by_id:
             violations.append(

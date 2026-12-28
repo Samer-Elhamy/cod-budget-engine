@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 from datetime import UTC, datetime
 from pathlib import Path
@@ -14,8 +15,10 @@ class Ledger:
         self.base.mkdir(parents=True, exist_ok=True)
 
     def _path(self, tenant_id: str) -> Path:
-        safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in tenant_id)
-        return self.base / f"{safe}.jsonl"
+        tenant = tenant_id or "default"
+        safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in tenant)[:48]
+        suffix = hashlib.sha256(tenant.encode("utf-8")).hexdigest()[:12]
+        return self.base / f"{safe}-{suffix}.jsonl"
 
     def append(self, tenant_id: str, record: dict[str, Any]) -> None:
         path = self._path(tenant_id or "default")
