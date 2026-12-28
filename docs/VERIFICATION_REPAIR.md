@@ -18,7 +18,7 @@ The piecewise-linear curve is an approximation, not a proof of a global optimum 
 - Product history rows already contain attributed spend. The estimator no longer applies the attribution share a second time.
 - History orders are counted in units, not item rows.
 - Only delivered revenue contributes to history revenue. Refused orders do not inflate ROAS. Return refunds are stored separately in `returned_revenue`, so a refund larger than current-week sales cannot create an invalid negative `revenue` field. Baseline ROAS uses `revenue - returned_revenue`.
-- Return-rate estimation uses mature history with a 14-day observation window and a weak Beta prior centered at four percent. Recent weeks are excluded while their return outcomes are still immature.
+- Return-rate estimation uses mature history with a 14-day observation window and a weak Beta prior centered at four percent. The simulator attributes delayed return events back to the original order cohort, and recent cohorts are excluded while their return outcomes are still immature.
 
 Unknown shipment statuses are not silently treated as delivered. The ingestion pipeline must normalize provider-specific statuses for revenue to be recognized.
 

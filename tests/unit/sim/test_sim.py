@@ -111,7 +111,9 @@ def test_post_delivery_refund_is_recorded_separately_from_gross_revenue(monkeypa
         week_start=date(2025, 1, 6),
         cash=1_000.0,
         products={"p1": ProductRuntime({"M": 2})},
-        post_delivery_returns=deque([(1, "p1", "g1", "M", 98.0, 68.0, 100.0)]),
+        post_delivery_returns=deque([
+            (1, "p1", "g1", "M", 98.0, 68.0, 100.0, "2025-01-06")
+        ]),
     )
     rows, kpis, updated = simulate_week(
         CRN(3), 0, layout, params, runtime,
@@ -119,9 +121,10 @@ def test_post_delivery_refund_is_recorded_separately_from_gross_revenue(monkeypa
         {"g1": 0.0}, {},
     )
 
-    assert rows[0]["revenue"] == 0.0
-    assert rows[0]["returned_revenue"] == 100.0
-    assert rows[0]["returned"] == 1
+    return_row = next(row for row in rows if row["returned"] == 1)
+    assert return_row["week_start"] == "2025-01-06"
+    assert return_row["revenue"] == 0.0
+    assert return_row["returned_revenue"] == 100.0
     assert updated.products["p1"].inventory["M"] == 3
     assert updated.cash == 902.0
     assert kpis["cash_collected"] == -98.0

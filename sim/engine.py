@@ -121,6 +121,8 @@ def simulate_week(
 
     x_by_product = allocate_spend_to_products(spend_by_adset, matrix, product_ids)
     accum: dict[tuple[str, str], dict[str, Any]] = {}
+    return_adjustments: list[dict[str, Any]] = []
+    current_week_start = _week_start(runtime.week_start, week_idx)
 
     weekly_profit = 0.0
     weekly_cash_in = 0.0
@@ -248,6 +250,7 @@ def simulate_week(
                                 cash_amt,
                                 cash_amt - meta["unit_cost"],
                                 price_net,
+                                current_week_start,
                             )
                         )
 
@@ -343,6 +346,7 @@ def simulate_week(
                 refund_cash,
                 reversed_contribution,
                 refund_revenue,
+                order_week_start,
             ) = runtime.post_delivery_returns.popleft()
             lag -= 1
             if lag <= 0:
@@ -353,25 +357,24 @@ def simulate_week(
                 weekly_cash_in -= refund_cash
                 weekly_profit -= reversed_contribution
 
-                key = (pid, ad_set_id)
-                if key not in accum:
-                    accum[key] = {
-                        "week_start": _week_start(runtime.week_start, week_idx),
-                        "product_id": pid,
-                        "ad_set_id": ad_set_id,
-                        "spend": 0.0,
-                        "impressions": 0,
-                        "clicks": 0,
-                        "orders": 0,
-                        "delivered": 0,
-                        "refused": 0,
-                        "returned": 0,
-                        "revenue": 0.0,
-                        "returned_revenue": 0.0,
-                        "size_sales": defaultdict(int),
-                    }
-                accum[key]["returned"] += 1
-                accum[key]["returned_revenue"] += refund_revenue
+                # Attribute the refund to the original order cohort. This keeps
+                # the return-rate denominator and numerator in the same mature
+                # cohort instead of biasing estimates toward the return event week.
+                return_adjustments.append({
+                    "week_start": order_week_start,
+                    "product_id": pid,
+                    "ad_set_id": ad_set_id,
+                    "spend": 0.0,
+                    "impressions": 0,
+                    "clicks": 0,
+                    "orders": 0,
+                    "delivered": 0,
+                    "refused": 0,
+                    "returned": 1,
+                    "revenue": 0.0,
+                    "returned_revenue": refund_revenue,
+                    "size_sales": {},
+                })
             else:
                 new_ret.append(
                     (
@@ -382,6 +385,7 @@ def simulate_week(
                         refund_cash,
                         reversed_contribution,
                         refund_revenue,
+                        order_week_start,
                     )
                 )
         runtime.post_delivery_returns = new_ret
@@ -406,6 +410,8 @@ def simulate_week(
                 "size_sales": ss,
             }
         )
+
+    history_rows.extend(return_adjustments)
 
     kpis = {
         "profit": weekly_profit,

@@ -55,7 +55,15 @@ def test_a2_differs_from_a():
 
 def test_milp_objective_moves_budget_toward_higher_marginal_profit():
     state = demo_store(seed=23, weeks=6)
-    state["budget_weekly"] = 18_000.0
+    # Keep only two comparable single-product ad sets. The model must put the
+    # larger share behind p1 because its marginal expected contribution is higher.
+    state["ad_sets"] = [
+        ad_set for ad_set in state["ad_sets"] if ad_set["id"] in {"g1", "g2"}
+    ]
+    state["attribution"]["matrix"] = {
+        key: state["attribution"]["matrix"][key] for key in ("g1", "g2")
+    }
+    state["budget_weekly"] = 7_200.0
     for ad_set in state["ad_sets"]:
         ad_set["spend_last_week"] = 3_600.0
 
@@ -68,8 +76,8 @@ def test_milp_objective_moves_budget_toward_higher_marginal_profit():
     decision = plan_milp(state, estimates=estimates)
     budgets = {row["ad_set_id"]: row["budget"] for row in decision["allocations"]}
 
-    assert budgets["g1"] > 3_600.0
-    assert budgets["g2"] < 3_600.0
+    assert budgets["g1"] == pytest.approx(4_500.0, abs=0.02)
+    assert budgets["g2"] == pytest.approx(2_700.0, abs=0.02)
     assert sum(budgets.values()) == pytest.approx(state["budget_weekly"], abs=0.02)
     assert decision["expected"]["profit"] > -decision["expected"]["spend"]
 
