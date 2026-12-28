@@ -67,9 +67,10 @@ class MetaAdsAdapter(StoreAdapter):
         for row in normalized:
             ad_set_id = row.get("ad_set_id") or row.get("ad_set_name")
             bundle.ad_spend.append(scrub_bundle({
+                "platform": "meta",
                 "ad_set_id": ad_set_id,
                 "ad_set_name": row.get("ad_set_name") or ad_set_id,
-                "campaign_id": row.get("campaign_id"),
+                "campaign_id": row.get("campaign_id") or "",
                 "campaign_name": row.get("campaign_name"),
                 "date": row.get("date"),
                 "spend": _number(row.get("spend")),

@@ -17,35 +17,34 @@ class BostaAdapter(StoreAdapter):
         self._csv = CsvSheetsAdapter()
 
     def fetch(self, credentials: dict[str, Any], **kwargs: Any) -> CanonicalBundle:
-        api_key = credentials["api_key"]
         bundle = CanonicalBundle(meta={
             "source": "bosta_api",
-            "limitations": "Direct sync currently accepts one API response page only. A full CSV export is required when the response reaches the configured page limit.",
+            "limitations": "The current endpoint response has no verified pagination contract; a 100-row response is rejected as potentially incomplete.",
         })
-        resp = httpx.get(
+        response = httpx.get(
             "https://app.bosta.co/api/v2/deliveries",
-            headers={"Authorization": api_key},
+            headers={"Authorization": credentials["api_key"]},
             params={"limit": 100},
             timeout=60.0,
+            follow_redirects=False,
         )
-        resp.raise_for_status()
-        payload = resp.json()
+        if response.is_redirect:
+            raise ValueError("Bosta أعاد تحويلًا غير متوقعًا؛ تم إيقاف المزامنة.")
+        response.raise_for_status()
+        payload = response.json()
         rows = payload.get("data") or payload.get("deliveries") or []
         if not isinstance(rows, list):
             raise ValueError("استجابة Bosta غير متوقعة؛ كان متوقعًا data list.")
         for row in rows:
-            shipment_id = str(row.get("_id") or row.get("id") or "").strip()
-            order_id = str(row.get("businessReference") or row.get("order_id") or "").strip()
             bundle.shipments.append(scrub_bundle({
-                "shipment_id": shipment_id,
-                "order_id": order_id,
+                "shipment_id": str(row.get("_id") or row.get("id") or ""),
+                "order_id": str(row.get("businessReference") or row.get("order_id") or ""),
                 "status": _map_status(row.get("state")),
                 "delivered_at": row.get("deliveredAt"),
                 "updated_at": row.get("updatedAt") or row.get("updated_at"),
             }))
         if len(rows) >= 100:
             bundle.meta["truncated"] = True
-            bundle.meta["limitations"] += " Response contains 100 rows; pagination completeness is not proven."
         bundle.meta["rows_fetched"] = len(rows)
         return bundle
 
@@ -54,6 +53,13 @@ class BostaAdapter(StoreAdapter):
             return self._csv.parse_upload(content, filename, kind)
         headers, rows = read_table(content, filename)
         errors = require_columns(headers, ["tracking_number", "order_id", "state"])
+        if not rows:
+            errors.append({
+                "message_ar": "ملف الشحنات لا يحتوي على صفوف.",
+                "column": "rows",
+                "row": None,
+                "location": "ملف",
+            })
         bundle = CanonicalBundle(meta={"source": "bosta_csv", "errors": errors})
         if errors:
             return bundle
@@ -70,10 +76,13 @@ class BostaAdapter(StoreAdapter):
 
 def _map_status(raw: Any) -> str:
     value = str(raw or "").strip().casefold()
-    if any(token in value for token in ("deliver", "تم التسليم")):
-        return "delivered"
+    # Check negative/exception states first: "undelivered" contains "delivered".
+    if any(token in value for token in ("undeliver", "not delivered", "لم يتم التسليم")):
+        return "in_transit"
     if any(token in value for token in ("refus", "رفض")):
         return "refused"
     if any(token in value for token in ("return", "مرتج")):
         return "returned"
+    if any(token in value for token in ("deliver", "تم التسليم")):
+        return "delivered"
     return value or "unknown"

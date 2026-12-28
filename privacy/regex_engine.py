@@ -64,7 +64,7 @@ def _scrub_value(
     normalized_key = (key or "").strip().casefold()
     is_private_context = private_context or normalized_key in _PRIVATE_CONTAINERS
 
-    if normalized_key in _ID_KEYS:
+    if normalized_key in _ID_KEYS or (is_private_context and normalized_key == "id"):
         return f"cust_{_hash_id(str(value), salt)}"
     if normalized_key in _PHONE_KEYS:
         return "<PHONE>"

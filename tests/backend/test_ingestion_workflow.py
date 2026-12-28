@@ -191,6 +191,9 @@ def test_api_shapes_match_frontend_contracts(
     assert dashboard.status_code == 200
     payload = dashboard.json()
     assert {"sales", "refusal_rate", "inventory_by_size", "cash", "weekly"} <= set(payload)
+    assert payload["weekly"], "dashboard must derive weekly trends from canonical snapshots"
+    assert payload["weekly"][0]["sales"] == 500.0
+    assert payload["weekly"][0]["ad_spend"] == 8000.0
 
     message = client.post(
         f"/api/v1/stores/{store_id}/messages",

@@ -44,7 +44,7 @@ def test_woocommerce_rejects_plain_http_external_store() -> None:
 
 
 def test_woocommerce_rejects_private_ip_hosts() -> None:
-    with pytest.raises(ValueError, match="private"):
+    with pytest.raises(ValueError, match="عنوان IP"):
         _validate_store_url("https://10.0.0.5")
 
 

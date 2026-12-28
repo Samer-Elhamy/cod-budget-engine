@@ -13,7 +13,7 @@ def _status(raw: Any) -> str | None:
         return "returned"
     if any(token in value for token in ("refus", "رفض")):
         return "refused"
-    if ("deliver" in value and "undeliver" not in value) or "fulfilled" in value or "تم التسليم" in value:
+    if ("deliver" in value and "undeliver" not in value) or "fulfilled" in value or "completed" in value or "تم التسليم" in value:
         return "delivered"
     return None
 
@@ -89,8 +89,12 @@ def store_dashboard(session: Session, store: Store) -> dict[str, Any]:
             sizes[size] = sizes.get(size, 0) + int(float(row.get("quantity") or 0))
 
     history = payload.get("history") or []
-    if not history:
-        history = []
+    if not history and payload:
+        from connectors.attribution import build_attribution
+        from backend.app.services.state_builder import _history_from_payload
+
+        attribution = build_attribution(payload)
+        history = _history_from_payload(payload, attribution.matrix)
     weekly_map: dict[str, dict[str, Any]] = {}
     for row in history:
         week = str(row.get("week_start") or "")

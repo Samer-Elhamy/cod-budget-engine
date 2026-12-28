@@ -275,7 +275,7 @@ def _classify_status(raw: str) -> str | None:
         return "returned"
     if any(token in value for token in ("refus", "رفض")):
         return "refused"
-    if ("deliver" in value and "undeliver" not in value) or "fulfilled" in value or "تم التسليم" in value:
+    if ("deliver" in value and "undeliver" not in value) or "fulfilled" in value or "completed" in value or "تم التسليم" in value:
         return "delivered"
     return None
 

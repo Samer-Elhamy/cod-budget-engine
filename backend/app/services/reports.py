@@ -4,12 +4,12 @@ import io
 from datetime import date
 from typing import Any
 
-from jinja2 import Template
+from jinja2 import Environment
 from sqlmodel import Session, select
 
 from backend.app.models import Store, StoreDataSnapshot
 
-MONTHLY_TEMPLATE = Template(
+MONTHLY_TEMPLATE = Environment(autoescape=True).from_string(
     """<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head><meta charset="utf-8"/><title>تقرير شهري — {{ store_name }}</title>
@@ -42,7 +42,7 @@ def _classify_status(raw: Any) -> str | None:
         return "returned"
     if any(token in value for token in ("refus", "رفض")):
         return "refused"
-    if ("deliver" in value and "undeliver" not in value) or "fulfilled" in value or "تم التسليم" in value:
+    if ("deliver" in value and "undeliver" not in value) or "fulfilled" in value or "completed" in value or "تم التسليم" in value:
         return "delivered"
     return None
 

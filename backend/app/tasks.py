@@ -29,7 +29,7 @@ def weekly_plan_all_stores() -> dict:
         set_system_context(session)
         stores = session.exec(select(Store)).all()
         for store in stores:
-            set_tenant_context(session, str(store.tenant_id))
+            set_tenant_context(session, str(store.tenant_id), is_admin=True)
             generate_plan(session, store, week=None, user_id=None)
             created += 1
     return {"plans": created}
@@ -48,7 +48,7 @@ def sync_connector_task(store_id: str, connector_name: str) -> dict:
         store = session.get(Store, sid)
         if not store:
             return {"ok": False, "error": "store_not_found"}
-        set_tenant_context(session, str(store.tenant_id))
+        set_tenant_context(session, str(store.tenant_id), is_admin=True)
         cfg = session.exec(
             select(ConnectorConfig).where(
                 ConnectorConfig.tenant_id == store.tenant_id,
@@ -150,6 +150,8 @@ def sync_connector_task(store_id: str, connector_name: str) -> dict:
             return {"ok": True, "rows": rows, "batch_id": str(batch.id), "meta": bundle.meta}
         except Exception as exc:
             session.rollback()
+            set_system_context(session)
+            set_tenant_context(session, str(store.tenant_id), is_admin=True)
             write_audit(
                 session,
                 tenant_id=store.tenant_id,
@@ -171,6 +173,6 @@ def monthly_report_task(store_id: str, month: str, fmt: str = "pdf") -> dict:
         store = session.get(Store, sid)
         if not store:
             return {"ok": False, "error": "store_not_found"}
-        set_tenant_context(session, str(store.tenant_id))
+        set_tenant_context(session, str(store.tenant_id), is_admin=True)
         data, _, filename = monthly_report(session, store, month, fmt)
         return {"ok": True, "bytes": len(data), "filename": filename}
