@@ -73,7 +73,23 @@ class GatewayConfig:
                 "ANTHROPIC_API_KEY",
             )
         )
-        fake_only = not has_real_key or _bool("GATEWAY_FAKE_ONLY", False)
+        fake_override = _bool("GATEWAY_FAKE_ONLY", False)
+        explicit_ollama = bool(os.environ.get("GATEWAY_MODELS")) and any(
+            model.startswith("ollama/") for model in models
+        )
+        if mode == "real":
+            if fake_override:
+                raise RuntimeError("GATEWAY_MODE=real conflicts with GATEWAY_FAKE_ONLY=1")
+            if not has_real_key and not explicit_ollama:
+                raise RuntimeError(
+                    "GATEWAY_MODE=real requires a provider API key or an explicitly configured Ollama model"
+                )
+            fake_only = False
+        elif mode == "fake":
+            fake_only = True
+        else:
+            fake_only = fake_override or not has_real_key
+
         if fake_only and not any(m.startswith("fake/") for m in models):
             models = ["fake/text-gen"] + [m for m in models if not m.startswith("fake/")]
         return cls(

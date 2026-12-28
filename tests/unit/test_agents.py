@@ -78,3 +78,32 @@ def test_metrics_summary_accepts_simulator_refusal_rate():
         {"weekly_totals": [{"profit": 10, "refusal_rate": 0.42, "spend": 100}]}
     )
     assert summary["reject_rate"] == 0.42
+
+
+
+def test_invalid_core_plan_is_not_forwarded_to_llm_gateway(monkeypatch):
+    from agents import team
+
+    invalid_plan = {
+        "allocations": [{"ad_set_id": "ad-1", "budget": 999999.0}],
+        "validator": {
+            "passed": False,
+            "violations": [{"code": "CASH_SPEND_CAP", "message_ar": "الكاش غير كافٍ."}],
+        },
+    }
+    seen_tool_results = []
+    monkeypatch.setattr(team.or_tools, "plan_week", lambda *args, **kwargs: invalid_plan)
+
+    def fake_run_agent_step(role, user_content, state, tool_results, tenant_id, prompt_file):
+        seen_tool_results.append(tool_results)
+        return {}, {
+            "tokens_in": 0, "tokens_out": 0, "cached": False, "number_flags": []
+        }
+
+    monkeypatch.setattr(team, "run_agent_step", fake_run_agent_step)
+    team._run_linear_team("diagnose", {"summary": {}, "store_id": "store-1"}, "s", "tenant-1", None)
+
+    serialized = str(seen_tool_results)
+    assert "plan_week_blocked" in serialized
+    assert "'plan_week':" not in serialized
+    assert "999999" not in serialized

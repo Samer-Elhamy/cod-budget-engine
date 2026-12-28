@@ -41,6 +41,19 @@ def plan_milp(
     aggregate_mode = coverage < 0.70
     fallback_reason = "إسناد أقل من 70%" if aggregate_mode else None
 
+    cash_available = float(state["cash_available"])
+    max_spend_cash = max(0.0, cash_available - cash_floor)
+    if cash_available + 1e-9 < cash_floor:
+        return _empty_milp_decision(
+            state, aggregate_mode, "الكاش المتاح أقل من Cash Floor؛ تم حجب الخطة."
+        )
+    if max_spend_cash + 1e-9 < budget:
+        return _empty_milp_decision(
+            state,
+            aggregate_mode,
+            "الميزانية الأسبوعية تتجاوز الكاش المتاح بعد Cash Floor؛ لا يمكن إصدار توزيع آمن.",
+        )
+
     posteriors = estimate_products(state)
     est = estimates or estimates_dict(posteriors)
 
@@ -184,9 +197,10 @@ def plan_milp(
 
     sol = h.getSolution()
     if sol.col_value is None:
-        budgets = [budget / n_g] * n_g
-    else:
-        budgets = [float(sol.col_value[i]) for i in range(n_g)]
+        return _empty_milp_decision(
+            state, aggregate_mode, "تعذر الوصول إلى حل MILP صالح؛ تم حجب التوزيع."
+        )
+    budgets = [float(sol.col_value[i]) for i in range(n_g)]
 
     allocations = []
     for gi, g in enumerate(active):
@@ -205,7 +219,8 @@ def plan_milp(
             }
         )
 
-    _renorm(allocations, budget)
+    # Do not rescale solver output after optimization: proportional renormalization
+    # can violate per-ad-set change bounds and pinned budgets.
 
     discounts = []
     col = sol.col_value if sol.col_value is not None else []

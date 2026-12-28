@@ -50,3 +50,29 @@ def test_a2_differs_from_a():
     da = plan_baseline_a(state)
     d2 = plan_baseline_a2(state)
     assert da["engine"] == "a" and d2["engine"] == "a2"
+
+
+def test_validator_rejects_spend_above_cash_after_floor():
+    state = demo_store(seed=23, weeks=6)
+    decision = plan_baseline_a(state)
+    cash_floor = 50.0
+    state["cash_available"] = state["budget_weekly"] * 0.5 + cash_floor
+
+    validation = validate_decision(state, decision, {"cash_floor": cash_floor})
+
+    assert not validation["passed"]
+    assert any(v["code"] == "CASH_SPEND_CAP" for v in validation["violations"])
+
+
+def test_milp_blocks_weekly_budget_that_cash_cannot_fund():
+    state = demo_store(seed=29, weeks=6)
+    state["cash_available"] = state["budget_weekly"] * 0.5
+
+    decision = plan_week(state, engine="milp", use_mpc=False)
+
+    assert decision["allocations"] == []
+    assert not decision["validator"]["passed"]
+    assert any(
+        v["code"] == "CASH_BUDGET_INFEASIBLE"
+        for v in decision["validator"]["violations"]
+    )

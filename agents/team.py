@@ -31,7 +31,27 @@ def _run_linear_team(
     trace: list[dict[str, Any]] = []
     tool_results: list[dict[str, Any]] = [metrics_summary(state)]
     try:
-        tool_results.append({"plan_week": or_tools.plan_week(state, constraints)})
+        plan = or_tools.plan_week(state, constraints)
+        validation = plan.get("validator", {}) if isinstance(plan, dict) else {}
+        if validation.get("passed") is True:
+            tool_results.append({"plan_week": plan})
+        else:
+            # Do not pass rejected allocation amounts into model context.
+            violations = validation.get("violations", [])
+            safe_violations = [
+                {
+                    "code": str(v.get("code", "VALIDATION_FAILED")),
+                    "message_ar": str(v.get("message_ar", "فشل التحقق من الخطة."))[:300],
+                }
+                for v in violations if isinstance(v, dict)
+            ]
+            tool_results.append({
+                "plan_week_blocked": {
+                    "status": "blocked",
+                    "reason_ar": "تم حجب خطة Core لأنها لم تجتز التحقق من القيود.",
+                    "violations": safe_violations,
+                }
+            })
     except RuntimeError as e:
         tool_results.append({"plan_week_error": str(e)})
     except Exception as e:

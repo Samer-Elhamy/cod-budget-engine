@@ -197,3 +197,97 @@ def test_halting_cost_cap():
                 skip_voi=True,
             )
         )
+
+
+
+def test_real_mode_requires_credentials_or_explicit_ollama(monkeypatch):
+    for key in ("OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "DEEPSEEK_API_KEY", "ANTHROPIC_API_KEY"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("GATEWAY_MODE", "real")
+    monkeypatch.setenv("GATEWAY_MODELS", "gpt-4o-mini")
+    monkeypatch.delenv("GATEWAY_FAKE_ONLY", raising=False)
+
+    with pytest.raises(RuntimeError, match="GATEWAY_MODE=real"):
+        GatewayConfig.from_env()
+
+    monkeypatch.setenv("GATEWAY_MODELS", "ollama/qwen2.5")
+    assert GatewayConfig.from_env().fake_only is False
+
+
+def test_explicit_fake_mode_overrides_available_provider_keys(monkeypatch):
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key")
+    monkeypatch.setenv("GATEWAY_MODE", "fake")
+    monkeypatch.delenv("GATEWAY_FAKE_ONLY", raising=False)
+    cfg = GatewayConfig.from_env()
+    assert cfg.fake_only is True
+    assert "fake/text-gen" in cfg.models
+
+
+def test_gateway_uses_store_id_as_tenant_scope(monkeypatch):
+    cfg = GatewayConfig(
+        models=["gpt-4o-mini"], fake_only=False,
+        enable_cache=True, enable_semantic_cache=False, enable_cascade=False,
+        enable_compression=False, enable_voi=False, enable_ledger=False,
+        enable_replay=False, enable_halting=False, enable_batching=False,
+        enable_cost_meter=False,
+    )
+    gw = Gateway(cfg)
+    gw.cache._exact.clear()
+    gw.cache._semantic.clear()
+    calls = []
+
+    def provider(model, messages, temperature):
+        calls.append(model)
+        return {"content": f"result-{len(calls)}", "model": model, "tokens_in": 2, "tokens_out": 1}
+
+    monkeypatch.setattr(gw, "_call_litellm", provider)
+    messages = [{"role": "user", "content": "same request"}]
+    first = gw.complete(CompletionRequest(messages=messages, state={"store_id": "tenant-a"}, skip_voi=True))
+    second = gw.complete(CompletionRequest(messages=messages, state={"store_id": "tenant-b"}, skip_voi=True))
+
+    assert first.content != second.content
+    assert len(calls) == 2
+
+
+def test_cost_meter_uses_provider_cost_and_does_not_bill_local_operations():
+    from gateway.cost_meter import CostMeter
+
+    meter = CostMeter()
+    assert meter.add_embeddings(1000) == 0.0
+    assert meter.add_compression(500) == 0.0
+    assert meter.cost_usd == 0.0
+
+    actual = meter.add_llm(
+        "gpt-4o-mini", 100, 50, 0, cost_usd_override=0.0125
+    )
+    assert actual == pytest.approx(0.0125)
+    assert meter.breakdown[-1]["cost_source"] == "provider"
+
+
+def test_provider_reported_cost_is_used(monkeypatch):
+    def complete(**_kwargs):
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content="ok"))],
+            usage=SimpleNamespace(prompt_tokens=100, completion_tokens=50),
+            _hidden_params={"response_cost": 0.0125},
+        )
+
+    monkeypatch.setitem(sys.modules, "litellm", SimpleNamespace(completion=complete))
+    cfg = GatewayConfig(
+        models=["gpt-4o-mini"], fake_only=False,
+        enable_cache=False, enable_semantic_cache=False, enable_cascade=False,
+        enable_compression=False, enable_voi=False, enable_ledger=False,
+        enable_replay=False, enable_halting=False, enable_batching=False,
+        enable_cost_meter=True,
+    )
+    result = Gateway(cfg).complete(
+        CompletionRequest(messages=[{"role": "user", "content": "cost test"}], skip_voi=True)
+    )
+    assert result.cost_usd == pytest.approx(0.0125)
+
+
+def test_ledger_paths_are_collision_resistant(tmp_path):
+    from gateway.ledger import Ledger
+
+    ledger = Ledger(tmp_path)
+    assert ledger._path("tenant/a") != ledger._path("tenant_a")
