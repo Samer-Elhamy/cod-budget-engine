@@ -1,4 +1,4 @@
-"""Exact + semantic cache keys for LLM prompts."""
+"""Exact and semantic cache keys for LLM prompts."""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ def normalize_prompt(
     tenant_id: str | None = None,
     **kwargs: Any,
 ) -> str:
+    """Normalize for semantic matching; this deliberately ignores casing."""
     payload = {
         "tenant_id": _tenant_key(tenant_id),
         "messages": messages,
@@ -27,8 +28,8 @@ def normalize_prompt(
         "temperature": kwargs.get("temperature"),
         "response_format": kwargs.get("response_format"),
     }
-    text = json.dumps(payload, sort_keys=True, ensure_ascii=False)
-    return _WS.sub(" ", text.strip().lower())
+    serialized = json.dumps(payload, sort_keys=True, ensure_ascii=False)
+    return _WS.sub(" ", serialized.strip().lower())
 
 
 def exact_cache_key(
@@ -37,8 +38,20 @@ def exact_cache_key(
     tenant_id: str | None = None,
     **kwargs: Any,
 ) -> str:
-    norm = normalize_prompt(messages, model, tenant_id=tenant_id, **kwargs)
-    return hashlib.sha256(norm.encode("utf-8")).hexdigest()
+    """Exact cache key preserves case and every request parameter.
+
+    Lower-casing here can merge prompts whose meaning differs, especially code,
+    IDs, case-sensitive labels, and mixed Arabic/English user input.
+    """
+    payload = {
+        "tenant_id": _tenant_key(tenant_id),
+        "messages": messages,
+        "model": model,
+        "temperature": kwargs.get("temperature"),
+        "response_format": kwargs.get("response_format"),
+    }
+    serialized = json.dumps(payload, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()
 
 
 def cheap_embedding(text: str, dim: int = 32) -> list[float]:
@@ -82,13 +95,13 @@ class PromptCache:
         tenant = _tenant_key(tenant_id)
         best_score = 0.0
         best: dict[str, Any] | None = None
-        for stored_tenant, stored_emb, _key, val in self._semantic:
+        for stored_tenant, stored_emb, _key, value in self._semantic:
             if stored_tenant != tenant:
                 continue
             score = cosine_similarity(emb, stored_emb)
             if score > best_score:
                 best_score = score
-                best = val
+                best = value
         if best_score >= self.semantic_threshold:
             return best, lookup_tokens
         return None, lookup_tokens

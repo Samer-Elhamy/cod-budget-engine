@@ -131,6 +131,7 @@
         "refused": { "type": "integer", "minimum": 0 },
         "returned": { "type": "integer", "minimum": 0 },
         "revenue": { "type": "number", "minimum": 0 },
+        "returned_revenue": { "type": "number", "minimum": 0 },
         "size_sales": {
           "type": "object",
           "additionalProperties": { "type": "integer", "minimum": 0 }

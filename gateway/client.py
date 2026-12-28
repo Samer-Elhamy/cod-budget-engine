@@ -24,6 +24,7 @@ _GLOBAL_INSTANCE: Gateway | None = None
 class CompletionRequest:
     messages: list[dict[str, Any]]
     tenant_id: str | None = None
+    run_id: str | None = None
     model: str | None = None
     temperature: float = 0.2
     validate_response: Callable[[dict[str, Any]], bool] | None = None
@@ -95,6 +96,7 @@ class Gateway:
         cfg = self.config
         mechanisms: dict[str, bool] = {}
         tenant = req.tenant_id
+        run_id = req.run_id or self.replay.new_run_id()
         request_cost_usd = 0.0
 
         if cfg.enable_voi and not req.skip_voi:
@@ -130,10 +132,21 @@ class Gateway:
             raise RuntimeError("No provider model is configured for this gateway mode")
         norm = normalize_prompt(messages, model, tenant_id=tenant, temperature=req.temperature)
         exact_key = exact_cache_key(messages, model, tenant_id=tenant, temperature=req.temperature)
-        replay_id = self.replay.replay_id(messages, model, tenant_id=tenant)
+        replay_id = self.replay.replay_id(
+            messages, model, tenant_id=tenant, temperature=req.temperature
+        )
 
         if cfg.replay_mode:
             recorded = self.replay.load(replay_id)
+            # Preserve pre-v2 default-tenant fixtures, but never fall back across
+            # tenant boundaries or across non-default sampling temperatures.
+            if not recorded and abs(req.temperature - 0.2) < 1e-12:
+                legacy_id = self.replay.legacy_replay_id(
+                    messages, model, tenant_id=tenant
+                )
+                recorded = self.replay.load(legacy_id)
+                if recorded:
+                    replay_id = legacy_id
             if recorded:
                 mechanisms["replay"] = True
                 self.meter.add_cache_hit(recorded.get("tokens_cached", 0))
@@ -190,7 +203,7 @@ class Gateway:
 
             def call_one(m: str) -> dict[str, Any]:
                 if cfg.enable_halting:
-                    self.halting.check(tenant or "default", 0.0001, 100)
+                    self.halting.check(tenant or "default", 0.0001, 100, run_id=run_id)
                 return self._call_litellm(m, messages, req.temperature)
 
             if cfg.enable_cascade and len(models) > 1:
@@ -211,7 +224,7 @@ class Gateway:
 
             if cfg.enable_halting:
                 tok = raw.get("tokens_in", 0) + raw.get("tokens_out", 0)
-                self.halting.record(tenant or "default", request_cost_usd, tok)
+                self.halting.record(tenant or "default", request_cost_usd, tok, run_id=run_id)
 
             payload = {
                 "content": raw["content"],

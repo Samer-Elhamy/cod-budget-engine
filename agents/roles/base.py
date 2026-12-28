@@ -17,6 +17,7 @@ def run_agent_step(
     tool_results: list[dict[str, Any]],
     tenant_id: str | None,
     prompt_file: str,
+    run_id: str | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     gw = get_gateway()
     messages = [
@@ -28,6 +29,7 @@ def run_agent_step(
         CompletionRequest(
             messages=messages,
             tenant_id=tenant_id,
+            run_id=run_id,
             state=state,
             question=user_content,
             skip_voi=True,

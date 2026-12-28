@@ -18,9 +18,9 @@ def plan_week(
     state: dict[str, Any],
     constraints: dict[str, Any] | None = None,
     engine: EngineName = "milp",
-    use_mpc: bool = True,
+    use_mpc: bool = False,
 ) -> dict[str, Any]:
-    """Plan one week; always runs validator and returns schema-valid decision."""
+    """Plan one week; always validates. MPC remains opt-in until its horizon model is validated."""
     validate("state", state)
     if constraints:
         validate("constraints", constraints)

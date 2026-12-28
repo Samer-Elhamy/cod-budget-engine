@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 
@@ -31,9 +32,35 @@ def validate_decision(
     max_disc = c.get("max_discount")
     no_disc = set(c.get("no_discount_products") or [])
 
+    all_adset_ids = {g["id"] for g in state["ad_sets"]}
     active_ids = {g["id"] for g in state["ad_sets"] if g["status"] == "active"} - excluded
     prev_by_id = {g["id"]: float(g.get("spend_last_week", 0.0)) for g in state["ad_sets"]}
-    alloc_by_id = {a["ad_set_id"]: a for a in decision.get("allocations", [])}
+    allocation_rows = decision.get("allocations", [])
+    allocation_ids = [row.get("ad_set_id") for row in allocation_rows]
+    alloc_by_id = {
+        row["ad_set_id"]: row
+        for row in allocation_rows
+        if row.get("ad_set_id") is not None
+    }
+
+    if len(allocation_ids) != len(set(allocation_ids)):
+        violations.append({
+            "code": "DUPLICATE_ADSET",
+            "message_ar": "يوجد تكرار لمجموعة إعلانية في التوزيع.",
+        })
+    for ad_set_id in allocation_ids:
+        if ad_set_id not in all_adset_ids:
+            violations.append({
+                "code": "UNKNOWN_ADSET",
+                "message_ar": f"مجموعة الإعلانات {ad_set_id} غير موجودة في المتجر.",
+                "ad_set_id": str(ad_set_id),
+            })
+        elif ad_set_id not in active_ids:
+            violations.append({
+                "code": "INACTIVE_ADSET",
+                "message_ar": f"لا يجوز تخصيص ميزانية لمجموعة غير نشطة أو مستبعدة: {ad_set_id}.",
+                "ad_set_id": str(ad_set_id),
+            })
 
     total = sum(float(a["budget"]) for a in decision.get("allocations", []))
     if abs(total - budget_weekly) > 1.0 + 1e-6 * budget_weekly:
@@ -56,7 +83,19 @@ def validate_decision(
 
     for a in decision.get("allocations", []):
         g_id = a["ad_set_id"]
-        b = float(a["budget"])
+        try:
+            b = float(a["budget"])
+            previous_value = float(a.get("prev_budget", 0.0))
+            change_value = float(a.get("change_pct", 0.0))
+        except (TypeError, ValueError):
+            b = previous_value = change_value = math.nan
+        if not all(math.isfinite(value) for value in (b, previous_value, change_value)):
+            violations.append({
+                "code": "NON_FINITE_ALLOCATION",
+                "message_ar": "قيمة الميزانية أو التغيير ليست رقمًا صالحًا.",
+                "ad_set_id": str(g_id),
+            })
+            continue
         if b < -1e-6:
             violations.append(
                 {
@@ -125,6 +164,15 @@ def validate_decision(
                 "message_ar": f"الكاش المتاح ({cash:.0f}) أقل من الحد الأدنى ({cash_floor:.0f}).",
             }
         )
+    cash_spend_cap = max(0.0, cash - cash_floor)
+    if total > cash_spend_cap + 1e-6:
+        violations.append({
+            "code": "CASH_SPEND_CAP",
+            "message_ar": (
+                f"إجمالي الصرف ({total:.0f}) يتجاوز الكاش المتاح بعد حد الأمان "
+                f"({cash_spend_cap:.0f})."
+            ),
+        })
 
     inv = {p["id"]: p["sizes"] for p in state["products"]}
     for d in decision.get("discounts", []):

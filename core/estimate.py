@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import os
 from dataclasses import dataclass
+from datetime import date, timedelta
 from typing import Any
 
 import numpy as np
@@ -18,6 +19,9 @@ except ImportError:  # pragma: no cover
 
 from scipy import optimize
 
+
+RETURN_PRIOR_ALPHA = 0.8
+RETURN_PRIOR_BETA = 19.2
 
 CATEGORY_PRIORS: dict[str, dict[str, tuple[float, float]]] = {
     "tops": {"a": (12.0, 4.0), "eps": (1.3, 0.3)},
@@ -35,28 +39,44 @@ class ProductPosterior:
     samples: dict[str, np.ndarray] | None = None
 
 
-def _delivery_mature_rows(state: dict[str, Any], max_delivery_days: int = 7) -> list[dict[str, Any]]:
-    """History rows old enough to observe refusal (proxy: older than latest week)."""
+def _delivery_mature_rows(
+    state: dict[str, Any], max_delivery_days: int = 14
+) -> list[dict[str, Any]]:
+    """Return weeks old enough to observe the full delivery/return window."""
     if not state["history"]:
         return []
-    weeks = sorted({r["week_start"] for r in state["history"]})
-    if len(weeks) < 2:
+    weeks = sorted({str(row["week_start"]) for row in state["history"]})
+    try:
+        latest_week = max(date.fromisoformat(week[:10]) for week in weeks)
+        cutoff = latest_week - timedelta(days=max_delivery_days)
+    except ValueError:
+        # Invalid dates are rejected by the state contract; fail closed here too.
         return []
-    mature_weeks = set(weeks[:-1])
-    return [r for r in state["history"] if r["week_start"] in mature_weeks]
+    mature_weeks = {
+        week for week in weeks
+        if date.fromisoformat(week[:10]) <= cutoff
+    }
+    return [row for row in state["history"] if str(row["week_start"]) in mature_weeks]
 
 
-def _aggregate_product_weekly(state: dict[str, Any]) -> dict[str, list[tuple[float, float, int, int]]]:
-    """product_id -> list of (x_tilde, orders, delivered, refused)."""
-    matrix = state["attribution"]["matrix"]
-    agg: dict[str, list[tuple[float, float, int, int]]] = {}
+def _aggregate_product_weekly(
+    state: dict[str, Any],
+) -> dict[str, list[tuple[float, float, int, int, int]]]:
+    """product_id -> (attributed spend, orders, delivered, refused, returned)."""
+    # History rows already hold spend attributed to each product/ad-set pair.
+    # Applying attribution here again would double-discount mixed ad-set spend.
+    agg: dict[str, list[tuple[float, float, int, int, int]]] = {}
     for r in state["history"]:
         pid = r["product_id"]
-        g = r["ad_set_id"]
-        share = matrix.get(g, {}).get(pid, 1.0)
-        x_tilde = float(r["spend"]) * share
+        x_tilde = float(r["spend"])
         agg.setdefault(pid, []).append(
-            (x_tilde, float(r["orders"]), int(r["delivered"]), int(r["refused"]))
+            (
+                x_tilde,
+                float(r["orders"]),
+                int(r["delivered"]),
+                int(r["refused"]),
+                int(r.get("returned", 0)),
+            )
         )
     return agg
 
@@ -71,6 +91,7 @@ def estimate_products(
     """Estimate per-product parameters from state history."""
     mature = _delivery_mature_rows(state)
     weekly = _aggregate_product_weekly({**state, "history": mature or state["history"]})
+    mature_weekly = _aggregate_product_weekly({**state, "history": mature})
     out: dict[str, ProductPosterior] = {}
 
     for p in state["products"]:
@@ -79,6 +100,14 @@ def estimate_products(
         prior_a = CATEGORY_PRIORS.get(cat, CATEGORY_PRIORS["default"])["a"]
         prior_eps = CATEGORY_PRIORS.get(cat, CATEGORY_PRIORS["default"])["eps"]
         rows = weekly.get(pid, [])
+        mature_rows = mature_weekly.get(pid, [])
+        delivered_total = sum(row[2] for row in mature_rows)
+        returned_total = sum(row[4] for row in mature_rows)
+        return_rate = (
+            (returned_total + RETURN_PRIOR_ALPHA)
+            / (delivered_total + RETURN_PRIOR_ALPHA + RETURN_PRIOR_BETA)
+        )
+
         if len(rows) < 2:
             out[pid] = ProductPosterior(
                 product_id=pid,
@@ -91,6 +120,7 @@ def estimate_products(
                     "rho": 0.15,
                     "kappa_r": 1000.0,
                     "eps": prior_eps[0],
+                    "return_rate": float(return_rate),
                 },
             )
             continue
@@ -105,12 +135,14 @@ def estimate_products(
         if HAS_PYMC and len(rows) >= 4 and not os.environ.get("COD_ENGINE_ESTIMATE_FAST"):
             try:
                 post = _estimate_pymc(pid, xs, orders, refuse_obs, prior_a, prior_eps, draws, tune, chains)
+                post.means["return_rate"] = float(return_rate)
                 out[pid] = post
                 continue
             except Exception:
                 pass
 
         means = _estimate_scipy_map(xs, orders, refuse_obs, prior_a, prior_eps)
+        means["return_rate"] = float(return_rate)
         out[pid] = ProductPosterior(product_id=pid, means=means, samples=None)
 
     return out

@@ -57,6 +57,12 @@ def _deterministic_demo_state() -> dict:
         })
     state["budget_weekly"] = 8000.0
     state["history"] = history
+    # Keep the synthetic API fixture solvent after simulator operating cash
+    # outflows. Production cash always comes from the store's imported snapshot.
+    state["cash_available"] = max(
+        float(state.get("cash_available", 0.0)),
+        2.0 * state["budget_weekly"],
+    )
     return state
 
 

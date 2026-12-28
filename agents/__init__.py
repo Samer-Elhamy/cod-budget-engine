@@ -43,7 +43,9 @@ def ask_team(
     return result
 
 
-def translate_constraints(message: str, state: dict) -> dict:
+def translate_constraints(
+    message: str, state: dict, tenant_id: str | None = None
+) -> dict:
     g = guard.check(message)
     if not g["safe"]:
         raise ValueError(f"Message blocked by guard: {g['reasons']}")
@@ -54,7 +56,9 @@ def translate_constraints(message: str, state: dict) -> dict:
         {"role": "user", "content": message},
     ]
     res = gw.complete(
-        CompletionRequest(messages=messages, state=state, skip_voi=True),
+        CompletionRequest(
+            messages=messages, tenant_id=tenant_id, state=state, skip_voi=True
+        ),
     )
     parsed = parse_json_content(res.content)
     if not isinstance(parsed, dict):
@@ -68,7 +72,9 @@ def translate_constraints(message: str, state: dict) -> dict:
     return parsed
 
 
-def creative(brief: str, state: dict) -> dict:
+def creative(
+    brief: str, state: dict, tenant_id: str | None = None
+) -> dict:
     g = guard.check(brief)
     if not g["safe"]:
         return {"angles": [], "offers": [], "trace": [], "cost": 0.0, "blocked": True}
@@ -78,7 +84,7 @@ def creative(brief: str, state: dict) -> dict:
         brief,
         state,
         tool_results,
-        None,
+        tenant_id,
         "creative.txt",
     )
     return {

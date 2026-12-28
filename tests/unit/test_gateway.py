@@ -197,3 +197,74 @@ def test_halting_cost_cap():
                 skip_voi=True,
             )
         )
+
+
+def test_exact_cache_key_preserves_case_sensitive_prompt_content():
+    upper = [{"role": "user", "content": "Reference ID: ABC-123"}]
+    lower = [{"role": "user", "content": "Reference ID: abc-123"}]
+    assert exact_cache_key(upper, "model", tenant_id="t1") != exact_cache_key(
+        lower, "model", tenant_id="t1"
+    )
+
+
+def test_replay_identity_includes_temperature():
+    store = ReplayStore("tests/fixtures/vcr")
+    messages = [{"role": "user", "content": "explain the budget"}]
+    assert store.replay_id(messages, "model", "tenant-a", temperature=0.1) != (
+        store.replay_id(messages, "model", "tenant-a", temperature=0.9)
+    )
+    assert store.replay_id(messages, "model", "tenant-a", temperature=0.1) != (
+        store.replay_id(messages, "model", "tenant-b", temperature=0.1)
+    )
+
+
+def test_replay_mode_keeps_legacy_default_tenant_fixtures(tmp_path):
+    messages = [{"role": "user", "content": "legacy deterministic prompt"}]
+    store = ReplayStore(tmp_path)
+    legacy_id = store.legacy_replay_id(messages, "fake/text-gen")
+    store.save(
+        legacy_id,
+        {"content": "legacy fixture response", "model": "fake/text-gen", "tokens_cached": 12},
+    )
+    cfg = GatewayConfig(
+        models=["fake/text-gen"],
+        fake_only=True,
+        replay_mode=True,
+        replay_dir=str(tmp_path),
+        enable_cache=False,
+        enable_semantic_cache=False,
+        enable_cascade=False,
+        enable_compression=False,
+        enable_voi=False,
+        enable_ledger=False,
+        enable_cost_meter=False,
+        enable_replay=True,
+        enable_halting=False,
+        enable_batching=False,
+    )
+    result = Gateway(cfg).complete(
+        CompletionRequest(messages=messages, tenant_id=None, temperature=0.2, skip_voi=True)
+    )
+    assert result.content == "legacy fixture response"
+    assert result.replay_id == legacy_id
+    assert result.mechanisms["replay"] is True
+
+
+def test_halting_budgets_are_scoped_per_run_and_per_tenant():
+    from gateway.halting import HaltingBudget
+
+    budget = HaltingBudget(
+        max_cost_usd_per_run=1.0,
+        max_tokens_per_run=100,
+        max_cost_usd_per_tenant=10.0,
+    )
+    budget.record("tenant-a", 0.8, 80, run_id="run-a")
+
+    # Another run and tenant must not inherit the first run's global usage.
+    budget.check("tenant-b", 0.1, 20, run_id="run-b")
+    budget.check("tenant-a", 0.1, 10, run_id="run-b")
+
+    with pytest.raises(RuntimeError, match="per-run cost cap"):
+        budget.check("tenant-a", 0.3, 1, run_id="run-a")
+    with pytest.raises(RuntimeError, match="per-run token cap"):
+        budget.check("tenant-a", 0.1, 30, run_id="run-a")

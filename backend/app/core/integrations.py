@@ -66,12 +66,26 @@ def ask_team(
     return real_ask_team(question, state, mode=team, tenant_id=tenant_id or "")
 
 
-def translate_constraints(message: str, state: dict[str, Any]) -> dict[str, Any]:
+def translate_constraints(
+    message: str, state: dict[str, Any], tenant_id: str | None = None
+) -> dict[str, Any]:
     try:
         from agents import translate_constraints as real_translate_constraints
     except Exception as exc:  # noqa: BLE001
         raise RuntimeError("خدمة تحويل الرسائل إلى قيود غير متاحة.") from exc
-    return real_translate_constraints(message, state)
+    return real_translate_constraints(message, state, tenant_id=tenant_id)
+
+
+def creative(
+    brief: str,
+    state: dict[str, Any],
+    tenant_id: str | None = None,
+) -> dict[str, Any]:
+    try:
+        from agents import creative as real_creative
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError("خدمة الإبداع غير متاحة؛ تم إيقاف الطلب.") from exc
+    return real_creative(brief, state, tenant_id=tenant_id)
 
 
 def guard_check(text: str) -> dict[str, Any]:
