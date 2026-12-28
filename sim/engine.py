@@ -31,6 +31,26 @@ def saturating_demand(b: float, a: float, kappa: float, adstock: float, g: float
     return (b + a * (1.0 - math.exp(-max(adstock, 0.0) / max(kappa, 1e-6)))) * g
 
 
+def expected_daily_orders(
+    weekly_demand: float,
+    daily_conversion_signal: float,
+    *,
+    days_per_week: int = 7,
+    core_stockout: bool = False,
+    stockout_penalty: float = 0.35,
+) -> float:
+    """Convert the weekly demand estimate + daily conversion signal to a daily rate."""
+    eligible_weekly_demand = max(float(weekly_demand), 0.0)
+    if core_stockout:
+        eligible_weekly_demand *= 1.0 - min(max(float(stockout_penalty), 0.0), 1.0)
+    days = max(int(days_per_week), 1)
+    return max(
+        0.1 * eligible_weekly_demand / days
+        + 0.9 * max(float(daily_conversion_signal), 0.0),
+        0.0,
+    )
+
+
 @dataclass
 class ProductRuntime:
     inventory: dict[str, int]
@@ -137,7 +157,10 @@ def simulate_week(
 
             x_tilde = x_by_product.get(pid, 0.0) / config.days_per_week
             lam = float(p_mod.get("lam", 0.5))
-            pr.adstock = x_tilde + lam * pr.adstock
+            # Estimation uses weekly spend and weekly order counts. Update adstock
+            # once per week in the same units rather than accumulating daily spend.
+            if day == 0:
+                pr.adstock = x_by_product.get(pid, 0.0) + lam * pr.adstock
 
             g = discount_multiplier(pr.discount, float(p_mod.get("eps", 1.3)), config.g_max)
             demand = saturating_demand(
@@ -154,8 +177,18 @@ def simulate_week(
             imp = max(x_tilde / max(config.impression_cpm_egp / 1000.0, 1e-6), 0.0)
             clicks = imp * config.ctr * ctr_mult
             conv_signal = clicks * config.cvr_base * cvr_mult
-            orders_float = max(0.1 * demand + 0.9 * conv_signal, 0.0)
-            orders = int(rng.poisson(max(orders_float / config.days_per_week, 0.01)))
+            core_oos = any(
+                pr.inventory.get(size, 0) <= 0 for size in meta.get("core_sizes", [])
+            )
+            orders_float = expected_daily_orders(
+                demand,
+                conv_signal,
+                days_per_week=config.days_per_week,
+                core_stockout=core_oos,
+                stockout_penalty=config.size_stockout_penalty,
+            )
+            # demand is a weekly estimate; conv_signal is already a daily conversion rate.
+            orders = int(rng.poisson(max(orders_float, 0.01)))
 
             weights = meta["size_weights"]
             sizes = list(weights.keys())
@@ -163,6 +196,7 @@ def simulate_week(
             w /= w.sum() if w.sum() else 1.0
 
             size_sales: dict[str, int] = defaultdict(int)
+            placed_orders = 0
             delivered = 0
             refused = 0
             returned = 0
@@ -175,13 +209,6 @@ def simulate_week(
                 x_tilde * config.days_per_week,
             )
 
-            core_oos = any(
-                pr.inventory.get(s, 0) <= 0 for s in meta.get("core_sizes", [])
-            )
-            eff_demand = demand
-            if core_oos:
-                eff_demand *= 1.0 - config.size_stockout_penalty
-
             for _ in range(orders):
                 sz = rng.choice(sizes, p=w)
                 if pr.inventory.get(sz, 0) <= 0:
@@ -193,11 +220,12 @@ def simulate_week(
                         continue
                     sz = alt
                 pr.inventory[sz] = max(pr.inventory[sz] - 1, 0)
+                placed_orders += 1
                 size_sales[sz] += 1
                 if rng.random() < r_t:
                     refused += 1
                     runtime.refused_returns.append(
-                        (config.refusal_return_lag_days, sz)
+                        (config.refusal_return_lag_days, pid, sz)
                     )
                 else:
                     delivered += 1
@@ -208,21 +236,45 @@ def simulate_week(
                         (config.courier_settlement_lag_days, cash_amt)
                     )
                     if rng.random() < 0.04:
-                        returned += 1
                         runtime.post_delivery_returns.append(
-                            (config.return_after_delivery_days, sz)
+                            (
+                                config.return_after_delivery_days,
+                                pid,
+                                next(
+                                    (
+                                        group["id"]
+                                        for group in layout["ad_sets"]
+                                        if pid in group.get("product_ids", [])
+                                    ),
+                                    layout["ad_sets"][0]["id"],
+                                ),
+                                sz,
+                                cash_amt,
+                                cash_amt - meta["unit_cost"],
+                                price_net,
+                            )
                         )
 
             phi = meta["cod_fee_rate"]
-            c = meta["unit_cost"]
-            h = meta["ship_cost"]
-            k = meta["refusal_cost"]
-            p_eff = pr.price * (1.0 - pr.discount)
-            margin_unit = (1.0 - r_t) * (p_eff * (1.0 - phi) - c) - h - r_t * k
-            day_profit = margin_unit * delivered - x_tilde
+            unit_cost = meta["unit_cost"]
+            shipping_cost = meta["ship_cost"]
+            refusal_cost = meta["refusal_cost"]
+            realized_sale_contribution = delivered * (
+                pr.price * (1.0 - pr.discount) * (1.0 - phi) - unit_cost
+            )
+            # Shipping is paid for every attempted delivery; refusal handling is
+            # charged only for refused orders. The stochastic outcomes are already
+            # reflected in delivered/refused, so refusal probability is not applied twice.
+            day_profit = (
+                realized_sale_contribution
+                - placed_orders * shipping_cost
+                - refused * refusal_cost
+                - x_tilde
+            )
+            runtime.cash -= placed_orders * shipping_cost + refused * refusal_cost + x_tilde
             weekly_profit += day_profit
             weekly_spend += x_tilde
-            total_orders += orders
+            total_orders += placed_orders
             total_refused += refused
 
             ad_set_id = next(
@@ -253,7 +305,7 @@ def simulate_week(
             row["spend"] += x_tilde
             row["impressions"] += int(imp)
             row["clicks"] += int(clicks)
-            row["orders"] += orders
+            row["orders"] += placed_orders
             row["delivered"] += delivered
             row["refused"] += refused
             row["returned"] += returned
@@ -274,28 +326,66 @@ def simulate_week(
 
         new_ref = deque()
         while runtime.refused_returns:
-            lag, sz = runtime.refused_returns.popleft()
+            lag, pid, sz = runtime.refused_returns.popleft()
             lag -= 1
             if lag <= 0:
-                for pid, pr in runtime.products.items():
-                    if sz in pr.inventory:
-                        pr.inventory[sz] += 1
-                        break
+                product_runtime = runtime.products.get(pid)
+                if product_runtime is not None and sz in product_runtime.inventory:
+                    product_runtime.inventory[sz] += 1
             else:
-                new_ref.append((lag, sz))
+                new_ref.append((lag, pid, sz))
         runtime.refused_returns = new_ref
 
         new_ret = deque()
         while runtime.post_delivery_returns:
-            lag, sz = runtime.post_delivery_returns.popleft()
+            (
+                lag,
+                pid,
+                ad_set_id,
+                sz,
+                refund_cash,
+                reversed_contribution,
+                refund_revenue,
+            ) = runtime.post_delivery_returns.popleft()
             lag -= 1
             if lag <= 0:
-                for pid, pr in runtime.products.items():
-                    if sz in pr.inventory:
-                        pr.inventory[sz] += 1
-                        break
+                product_runtime = runtime.products.get(pid)
+                if product_runtime is not None and sz in product_runtime.inventory:
+                    product_runtime.inventory[sz] += 1
+                runtime.cash -= refund_cash
+                weekly_cash_in -= refund_cash
+                weekly_profit -= reversed_contribution
+
+                key = (pid, ad_set_id)
+                if key not in accum:
+                    accum[key] = {
+                        "week_start": _week_start(runtime.week_start, week_idx),
+                        "product_id": pid,
+                        "ad_set_id": ad_set_id,
+                        "spend": 0.0,
+                        "impressions": 0,
+                        "clicks": 0,
+                        "orders": 0,
+                        "delivered": 0,
+                        "refused": 0,
+                        "returned": 0,
+                        "revenue": 0.0,
+                        "size_sales": defaultdict(int),
+                    }
+                accum[key]["returned"] += 1
+                accum[key]["revenue"] -= refund_revenue
             else:
-                new_ret.append((lag, sz))
+                new_ret.append(
+                    (
+                        lag,
+                        pid,
+                        ad_set_id,
+                        sz,
+                        refund_cash,
+                        reversed_contribution,
+                        refund_revenue,
+                    )
+                )
         runtime.post_delivery_returns = new_ret
 
     history_rows: list[dict[str, Any]] = []

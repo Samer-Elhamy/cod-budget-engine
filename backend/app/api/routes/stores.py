@@ -11,7 +11,7 @@ from sqlmodel import select
 from backend.app.api.deps import CurrentUser, SessionDep
 from backend.app.core.audit import write_audit
 from backend.app.core.encryption import encrypt_credentials
-from backend.app.core.integrations import ask_team, guard_check, translate_constraints
+from backend.app.core.integrations import ask_team, creative, guard_check, translate_constraints
 from backend.app.models import (
     ChangelogEntry, ClientMessage, ConnectorConfig, Recommendation,
     RecommendationStatus, StoreDataSnapshot, StoreStateCache, UserRole,
@@ -259,7 +259,9 @@ def client_message(
         if not guard.get("allowed", True):
             raise HTTPException(status_code=400, detail=guard.get("reason_ar", "رسالة مرفوضة"))
         state = build_store_state(session, store)
-        constraints = translate_constraints(body.message, state)
+        constraints = translate_constraints(
+            body.message, state, tenant_id=str(store.tenant_id)
+        )
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     if constraints.get("stub"):
@@ -281,12 +283,39 @@ def ask_store(
     store = access.user_can_access_store(session, user, store_id)
     state = build_store_state(session, store)
     try:
+        if body.kind == "creative":
+            creative_result = creative(
+                body.question, state, tenant_id=str(store.tenant_id)
+            )
+            if creative_result.get("blocked"):
+                raise HTTPException(status_code=400, detail="تم حظر الطلب لأسباب أمنية.")
+            traces = creative_result.get("trace") or []
+            tokens_in = sum(int(item.get("tokens_in", 0)) for item in traces)
+            tokens_out = sum(int(item.get("tokens_out", 0)) for item in traces)
+            cached_tokens = sum(
+                int(item.get("tokens_in", 0)) + int(item.get("tokens_out", 0))
+                for item in traces if item.get("cached")
+            )
+            ideas = [
+                *(str(item) for item in creative_result.get("angles") or []),
+                *(str(item) for item in creative_result.get("offers") or []),
+            ]
+            result = {
+                "causes_ranked": [],
+                "recommendation_ar": "\\n".join(ideas) or "لم ينتج الفريق أفكارًا صالحة.",
+                "agent_trace": traces,
+                "tokens": {"in": tokens_in, "out": tokens_out, "cached": cached_tokens},
+                "cost_usd": float(creative_result.get("cost", 0.0)),
+                "mode": "creative",
+            }
+            return {"kind": "creative", "diagnosis": result}
+
         result = ask_team(body.question, state, mode=None, tenant_id=str(store.tenant_id))
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     if result.get("stub"):
         raise HTTPException(status_code=503, detail="خدمة الوكلاء غير متاحة حاليًا.")
-    return {"kind": body.kind, "diagnosis": result}
+    return {"kind": "diagnosis", "diagnosis": result}
 
 
 @router.get("/{store_id}/reports/monthly")

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import uuid
 from typing import Any
 
 from agents import d0, scoring
@@ -40,6 +41,7 @@ def _run_linear_team(
     pipe = pipeline_for_mode(route_mode(mode))
     merged: dict[str, Any] = {"causes_ranked": [], "recommendation_ar": ""}
     replay_id: str | None = None
+    run_id = str(uuid.uuid4())
 
     for role in pipe:
         if halting.should_stop():
@@ -50,7 +52,7 @@ def _run_linear_team(
             "critic": "critic.txt",
         }[role]
         user = question if role == "diagnostician" else json.dumps(merged, ensure_ascii=False)
-        out, tr = run_agent_step(role, user, state, tool_results, tenant_id, pf)
+        out, tr = run_agent_step(role, user, state, tool_results, tenant_id, pf, run_id=run_id)
         trace.append(tr)
         halting.record_tokens(tr["tokens_in"], tr["tokens_out"])
         if "causes_ranked" in out:

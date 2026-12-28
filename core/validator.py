@@ -56,7 +56,19 @@ def validate_decision(
 
     for a in decision.get("allocations", []):
         g_id = a["ad_set_id"]
-        b = float(a["budget"])
+        try:
+            b = float(a["budget"])
+            previous_value = float(a.get("prev_budget", 0.0))
+            change_value = float(a.get("change_pct", 0.0))
+        except (TypeError, ValueError):
+            b = previous_value = change_value = math.nan
+        if not all(math.isfinite(value) for value in (b, previous_value, change_value)):
+            violations.append({
+                "code": "NON_FINITE_ALLOCATION",
+                "message_ar": "قيمة الميزانية أو التغيير ليست رقمًا صالحًا.",
+                "ad_set_id": str(g_id),
+            })
+            continue
         if b < -1e-6:
             violations.append(
                 {

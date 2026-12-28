@@ -23,6 +23,7 @@ class Settings(BaseSettings):
     ALLOW_DEMO_DATA: bool = False
 
     CONNECTOR_CREDENTIALS_KEY: str = "changethis-32-byte-fernet-key!!!!"
+    PII_SALT: str | None = None
     CELERY_BROKER_URL: str = "redis://localhost:6379/0"
     CELERY_RESULT_BACKEND: str = "redis://localhost:6379/1"
     CELERY_TASK_ALWAYS_EAGER: bool = True
@@ -66,8 +67,15 @@ class Settings(BaseSettings):
             ):
                 if "changethis" in value:
                     warnings.warn(f"{name} uses a default value; set env in production.", stacklevel=1)
-        if self.ENVIRONMENT == "production" and self.ALLOW_DEMO_DATA:
-            raise ValueError("ALLOW_DEMO_DATA must be false in production.")
+        if self.ENVIRONMENT == "production":
+            if self.ALLOW_DEMO_DATA:
+                raise ValueError("ALLOW_DEMO_DATA must be false in production.")
+            if "changethis" in self.SECRET_KEY:
+                raise ValueError("SECRET_KEY must be replaced before production.")
+            if "changethis" in self.CONNECTOR_CREDENTIALS_KEY:
+                raise ValueError("CONNECTOR_CREDENTIALS_KEY must be replaced before production.")
+            if not self.PII_SALT or len(self.PII_SALT) < 32:
+                raise ValueError("PII_SALT must contain at least 32 characters in production.")
         return self
 
 

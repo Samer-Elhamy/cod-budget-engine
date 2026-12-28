@@ -9,7 +9,23 @@ from privacy import presidio_backend, regex_engine
 
 
 def _salt() -> str:
-    return os.environ.get("PII_SALT", "cod-budget-dev-salt")
+    salt = os.environ.get("PII_SALT")
+    environment = os.environ.get("ENVIRONMENT", "").lower()
+    if not environment or not salt:
+        try:
+            from backend.app.core.config import settings
+
+            environment = environment or settings.ENVIRONMENT.lower()
+            salt = salt or settings.PII_SALT
+        except Exception:  # noqa: BLE001
+            environment = environment or "local"
+    if environment == "production":
+        if not salt or len(salt) < 32 or salt == "cod-budget-dev-salt":
+            raise RuntimeError(
+                "PII_SALT must be configured with at least 32 characters in production."
+            )
+        return salt
+    return salt or "cod-budget-dev-salt"
 
 
 def scrub_text(text: str) -> str:

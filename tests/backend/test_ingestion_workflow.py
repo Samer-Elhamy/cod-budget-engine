@@ -180,3 +180,72 @@ def test_role_permissions_are_enforced(
         files={"file": ("inventory.csv", b"product_id,size,quantity\nP,M,2\n", "text/csv")},
     )
     assert operator_upload.status_code == 200, operator_upload.text
+
+
+def test_history_uses_delivered_net_revenue_and_unit_counts():
+    from backend.app.services.state_builder import _history_from_payload
+
+    payload = {
+        "ad_spend": [],
+        "orders": [
+            {"id": "O-1", "order_date": "2026-12-21", "ad_set_id": "AD-1", "total": 750},
+            {"id": "O-2", "order_date": "2026-12-22", "ad_set_id": "AD-1", "total": 400},
+            {"id": "O-3", "order_date": "2026-12-23", "ad_set_id": "AD-1", "total": 300},
+        ],
+        "order_items": [
+            {"order_id": "O-1", "product_id": "P-1", "size": "M", "quantity": 2, "line_total": 500},
+            {"order_id": "O-1", "product_id": "P-2", "size": "L", "quantity": 1, "line_total": 250},
+            {"order_id": "O-2", "product_id": "P-1", "size": "M", "quantity": 1, "line_total": 400},
+            {"order_id": "O-3", "product_id": "P-1", "size": "M", "quantity": 1, "line_total": 300},
+        ],
+        "shipments": [
+            {"order_id": "O-1", "status": "delivered"},
+            {"order_id": "O-2", "status": "refused"},
+            {"order_id": "O-3", "status": "delivered"},
+            {"order_id": "O-3", "status": "returned"},
+        ],
+    }
+    history = _history_from_payload(payload, {"AD-1": {"P-1": 0.5, "P-2": 0.5}})
+    by_product = {row["product_id"]: row for row in history}
+
+    assert by_product["P-1"]["orders"] == 4
+    assert by_product["P-1"]["delivered"] == 3
+    assert by_product["P-1"]["refused"] == 1
+    assert by_product["P-1"]["returned"] == 1
+    assert by_product["P-1"]["revenue"] == 500.0
+    assert by_product["P-2"]["orders"] == 1
+    assert by_product["P-2"]["delivered"] == 1
+    assert by_product["P-2"]["revenue"] == 250.0
+
+
+def test_ask_creative_kind_uses_creative_path_and_keeps_response_contract(
+    client: TestClient,
+    owner_headers: dict[str, str],
+    monkeypatch,
+) -> None:
+    from backend.app.api.routes import stores as store_routes
+
+    captured = {}
+    def fake_creative(brief, state, tenant_id=None):
+        captured["brief"] = brief
+        captured["tenant_id"] = tenant_id
+        return {
+            "angles": ["زاوية المنتج اليومي"],
+            "offers": ["شحن مجاني"],
+            "trace": [],
+            "cost": 0.0,
+        }
+
+    monkeypatch.setattr(store_routes, "creative", fake_creative)
+    store_id = client.get("/api/v1/stores", headers=owner_headers).json()["data"][0]["id"]
+    response = client.post(
+        f"/api/v1/stores/{store_id}/ask",
+        headers=owner_headers,
+        json={"question": "اقترح أفكارًا للحملة", "kind": "creative"},
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["kind"] == "creative"
+    assert payload["diagnosis"]["mode"] == "creative"
+    assert "زاوية المنتج اليومي" in payload["diagnosis"]["recommendation_ar"]
+    assert captured["tenant_id"]

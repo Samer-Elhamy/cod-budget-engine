@@ -190,11 +190,13 @@ def _history_from_payload(payload: dict[str, Any], attribution_matrix: dict[str,
     for item in payload.get("order_items") or []:
         items_by_order.setdefault(str(item.get("order_id")), []).append(item)
 
-    shipment_by_order: dict[str, str] = {}
+    shipment_statuses: dict[str, list[str]] = {}
     for shipment in payload.get("shipments") or []:
         order_id = str(shipment.get("order_id") or "")
         if order_id:
-            shipment_by_order[order_id] = str(shipment.get("status") or "").lower()
+            shipment_statuses.setdefault(order_id, []).append(
+                str(shipment.get("status") or "").strip().lower()
+            )
 
     for order in payload.get("orders") or []:
         order_id = str(order.get("id") or order.get("order_id") or "")
@@ -204,21 +206,46 @@ def _history_from_payload(payload: dict[str, Any], attribution_matrix: dict[str,
         if not ad_set_id or not week or not items:
             continue
         total_qty = sum(max(1, int(item.get("quantity") or 1)) for item in items)
-        status = shipment_by_order.get(order_id, "")
+        statuses = shipment_statuses.get(order_id, [])
+        order_status = str(order.get("status") or "").strip().lower()
+        statuses = [*statuses, order_status]
+
+        is_returned = any("return" in status or "مرتج" in status for status in statuses)
+        is_refused = any("refus" in status or "رفض" in status for status in statuses)
+        is_delivered = any(
+            (
+                "delivered" in status
+                or "delivery completed" in status
+                or "تم التسليم" in status
+                or "تم التوصيل" in status
+            )
+            and not any(token in status for token in (
+                "undeliver", "not_delivered", "not delivered", "not-delivered",
+                "out for delivery", "in_delivery", "لم يتم التسليم", "فشل التوصيل"
+            ))
+            for status in statuses
+        ) or is_returned
+
+        # A returned order was delivered first. It remains part of delivered
+        # volume, but its returned revenue must not inflate ROAS.
+        is_refused_only = is_refused and not is_delivered
         for item in items:
             product_id = str(item.get("product_id") or "")
             if not product_id:
                 continue
             quantity = max(1, int(item.get("quantity") or 1))
             bucket = bucket_for(week, product_id, ad_set_id)
-            bucket["orders"] += 1
+            bucket["orders"] += quantity
             line_revenue = float(item.get("line_total") or 0)
-            bucket["revenue"] += line_revenue if line_revenue else float(order.get("total") or 0) * quantity / total_qty
+            if not line_revenue:
+                line_revenue = float(order.get("total") or 0) * quantity / total_qty
+            if is_delivered and not is_returned:
+                bucket["revenue"] += line_revenue
             size = str(item.get("size") or "unknown")
             bucket["size_sales"][size] = bucket["size_sales"].get(size, 0) + quantity
-            bucket["delivered"] += int("deliver" in status and "undeliver" not in status)
-            bucket["refused"] += int("refus" in status or "رفض" in status)
-            bucket["returned"] += int("return" in status or "مرتج" in status)
+            bucket["delivered"] += quantity if is_delivered else 0
+            bucket["refused"] += quantity if is_refused_only else 0
+            bucket["returned"] += quantity if is_returned else 0
 
     return sorted(buckets.values(), key=lambda row: (row["week_start"], row["ad_set_id"], row["product_id"]))
 

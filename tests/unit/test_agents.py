@@ -78,3 +78,37 @@ def test_metrics_summary_accepts_simulator_refusal_rate():
         {"weekly_totals": [{"profit": 10, "refusal_rate": 0.42, "spend": 100}]}
     )
     assert summary["reject_rate"] == 0.42
+
+
+def test_translate_constraints_passes_tenant_to_gateway(monkeypatch):
+    from types import SimpleNamespace
+    import agents
+
+    captured = {}
+    class FakeGateway:
+        def complete(self, request):
+            captured["tenant_id"] = request.tenant_id
+            return SimpleNamespace(content='{"max_change_pct": 0.25}')
+
+    monkeypatch.setattr(agents.guard, "check", lambda _message: {"safe": True, "reasons": []})
+    monkeypatch.setattr(agents, "get_gateway", lambda: FakeGateway())
+
+    result = agents.translate_constraints(
+        "استبعد المجموعة الإعلانية", state={}, tenant_id="tenant-123"
+    )
+    assert result["max_change_pct"] == 0.25
+    assert captured["tenant_id"] == "tenant-123"
+
+
+def test_creative_passes_tenant_to_gateway_agent_step(monkeypatch):
+    import agents
+
+    captured = {}
+    def fake_run_agent_step(role, brief, state, tool_results, tenant_id, prompt_file):
+        captured["tenant_id"] = tenant_id
+        return {"angles": ["angle"], "offers": []}, {"cost_usd": 0.0}
+
+    monkeypatch.setattr(agents, "run_agent_step", fake_run_agent_step)
+    result = agents.creative("اكتب زاوية", state={}, tenant_id="tenant-456")
+    assert result["angles"] == ["angle"]
+    assert captured["tenant_id"] == "tenant-456"
