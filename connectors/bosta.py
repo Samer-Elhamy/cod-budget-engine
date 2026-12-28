@@ -18,28 +18,35 @@ class BostaAdapter(StoreAdapter):
 
     def fetch(self, credentials: dict[str, Any], **kwargs: Any) -> CanonicalBundle:
         api_key = credentials["api_key"]
-        bundle = CanonicalBundle(meta={"source": "bosta_api"})
+        bundle = CanonicalBundle(meta={
+            "source": "bosta_api",
+            "limitations": "Direct sync currently accepts one API response page only. A full CSV export is required when the response reaches the configured page limit.",
+        })
         resp = httpx.get(
             "https://app.bosta.co/api/v2/deliveries",
             headers={"Authorization": api_key},
             params={"limit": 100},
             timeout=60.0,
         )
-        if resp.status_code >= 400:
-            raise ValueError("فشل جلب شحنات Bosta — تحقق من مفتاح API أو ارفع CSV")
+        resp.raise_for_status()
         payload = resp.json()
         rows = payload.get("data") or payload.get("deliveries") or []
+        if not isinstance(rows, list):
+            raise ValueError("استجابة Bosta غير متوقعة؛ كان متوقعًا data list.")
         for row in rows:
-            bundle.shipments.append(
-                scrub_bundle(
-                    {
-                        "shipment_id": str(row.get("_id") or row.get("id")),
-                        "order_id": str(row.get("businessReference") or row.get("order_id")),
-                        "status": _map_status(row.get("state")),
-                        "delivered_at": row.get("deliveredAt"),
-                    }
-                )
-            )
+            shipment_id = str(row.get("_id") or row.get("id") or "").strip()
+            order_id = str(row.get("businessReference") or row.get("order_id") or "").strip()
+            bundle.shipments.append(scrub_bundle({
+                "shipment_id": shipment_id,
+                "order_id": order_id,
+                "status": _map_status(row.get("state")),
+                "delivered_at": row.get("deliveredAt"),
+                "updated_at": row.get("updatedAt") or row.get("updated_at"),
+            }))
+        if len(rows) >= 100:
+            bundle.meta["truncated"] = True
+            bundle.meta["limitations"] += " Response contains 100 rows; pagination completeness is not proven."
+        bundle.meta["rows_fetched"] = len(rows)
         return bundle
 
     def parse_upload(self, content: bytes, filename: str, kind: str) -> CanonicalBundle:
@@ -51,25 +58,22 @@ class BostaAdapter(StoreAdapter):
         if errors:
             return bundle
         for row in rows:
-            bundle.shipments.append(
-                scrub_bundle(
-                    {
-                        "shipment_id": row.get("tracking_number"),
-                        "order_id": row["order_id"],
-                        "status": _map_status(row.get("state")),
-                        "delivered_at": row.get("delivery_date"),
-                    }
-                )
-            )
+            bundle.shipments.append(scrub_bundle({
+                "shipment_id": row.get("tracking_number"),
+                "order_id": row["order_id"],
+                "status": _map_status(row.get("state")),
+                "delivered_at": row.get("delivery_date"),
+                "updated_at": row.get("updated_at"),
+            }))
         return bundle
 
 
 def _map_status(raw: Any) -> str:
-    text = str(raw or "").lower()
-    if "deliver" in text and "refus" not in text:
+    value = str(raw or "").strip().casefold()
+    if any(token in value for token in ("deliver", "تم التسليم")):
         return "delivered"
-    if "refus" in text or "رفض" in text:
+    if any(token in value for token in ("refus", "رفض")):
         return "refused"
-    if "return" in text or "مرتج" in text:
+    if any(token in value for token in ("return", "مرتج")):
         return "returned"
-    return text or "unknown"
+    return value or "unknown"

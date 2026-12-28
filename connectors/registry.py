@@ -31,31 +31,68 @@ def get_adapter(name: str) -> StoreAdapter:
     return cls()
 
 
+def _identity(collection: str, row: dict[str, Any]) -> tuple[str, ...] | None:
+    if collection == "order_items":
+        if row.get("line_item_id") not in (None, ""):
+            return (str(row.get("order_id") or ""), "line", str(row["line_item_id"]))
+        fields = ("order_id", "product_id", "size")
+    elif collection == "ad_spend":
+        fields = ("platform", "ad_set_id", "date", "campaign_id")
+    else:
+        fields = {
+            "orders": ("id",),
+            "inventory": ("product_id", "size"),
+            "shipments": ("shipment_id",),
+            "products": ("id",),
+        }[collection]
+    values = tuple(str(row.get(field) or "") for field in fields)
+    required = values[:-1] if collection == "ad_spend" else values
+    return values if all(required) else None
+
+
+def _aggregate_incoming(collection: str, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    if collection not in {"ad_spend", "inventory"}:
+        return rows
+    grouped: dict[tuple[str, ...], dict[str, Any]] = {}
+    output: list[dict[str, Any]] = []
+    for row in rows:
+        key = _identity(collection, row)
+        if key is None:
+            output.append(row)
+            continue
+        if key not in grouped:
+            grouped[key] = dict(row)
+            continue
+        current = grouped[key]
+        if collection == "inventory":
+            current["quantity"] = float(current.get("quantity") or 0) + float(row.get("quantity") or 0)
+        else:
+            for field in ("spend", "impressions", "clicks"):
+                current[field] = float(current.get(field) or 0) + float(row.get(field) or 0)
+            current["content_ids"] = sorted(set(current.get("content_ids") or []) | set(row.get("content_ids") or []))
+    output.extend(grouped.values())
+    return output
+
+
 def merge_bundles(target: dict[str, Any], bundle_dict: dict[str, Any]) -> dict[str, Any]:
-    """Upsert normalized rows by stable identifiers so repeat imports are idempotent."""
-    identities: dict[str, tuple[str, ...]] = {
-        "orders": ("id",),
-        "order_items": ("order_id", "product_id", "size"),
-        "inventory": ("product_id", "size"),
-        "ad_spend": ("ad_set_id", "date"),
-        "shipments": ("shipment_id",),
-        "products": ("id",),
-    }
-    for collection, identity_fields in identities.items():
+    """Idempotently upsert canonical rows by stable source identifiers."""
+    collections = ("orders", "order_items", "inventory", "ad_spend", "shipments", "products")
+    for collection in collections:
         existing = list(target.get(collection) or [])
         positions = {
-            tuple(str(row.get(field) or "") for field in identity_fields): index
+            key: index
             for index, row in enumerate(existing)
-            if all(row.get(field) not in (None, "") for field in identity_fields)
+            if (key := _identity(collection, row)) is not None
         }
-        for incoming in bundle_dict.get(collection) or []:
-            identity = tuple(str(incoming.get(field) or "") for field in identity_fields)
-            if all(identity) and identity in positions:
-                existing[positions[identity]] = incoming
+        incoming = _aggregate_incoming(collection, list(bundle_dict.get(collection) or []))
+        for row in incoming:
+            key = _identity(collection, row)
+            if key is not None and key in positions:
+                existing[positions[key]] = row
             else:
-                if all(identity):
-                    positions[identity] = len(existing)
-                existing.append(incoming)
+                if key is not None:
+                    positions[key] = len(existing)
+                existing.append(row)
         target[collection] = existing
     target.setdefault("meta", {}).update(bundle_dict.get("meta") or {})
     return target

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from typing import Any
 
 from connectors.csv_io import read_table
@@ -29,16 +30,22 @@ class MetaAdsAdapter(StoreAdapter):
         }
         normalized: list[dict[str, str]] = []
         for row in rows:
-            item = {aliases.get(key.strip().lower(), key.strip().lower().replace(" ", "_")): value for key, value in row.items()}
+            item = {
+                aliases.get(key.strip().lower(), key.strip().lower().replace(" ", "_")): value
+                for key, value in row.items()
+            }
             if not item.get("ad_set_id") and item.get("ad_set_name"):
                 item["ad_set_id"] = item["ad_set_name"]
             normalized.append(item)
 
-        errors: list[dict[str, Any]] = []
-        source_headers = {aliases.get(h.strip().lower(), h.strip().lower().replace(" ", "_")) for h in headers}
+        source_headers = {
+            aliases.get(h.strip().lower(), h.strip().lower().replace(" ", "_"))
+            for h in headers
+        }
         missing = [field for field in ("date", "spend") if field not in source_headers]
         if not ({"ad_set_id", "ad_set_name"} & source_headers):
             missing.append("ad_set_name")
+        errors: list[dict[str, Any]] = []
         if missing:
             errors.append({
                 "message_ar": f"أعمدة تقرير Meta المطلوبة غير موجودة: {', '.join(missing)}",
@@ -46,23 +53,39 @@ class MetaAdsAdapter(StoreAdapter):
                 "row": None,
                 "location": "عمود",
             })
+        if not rows:
+            errors.append({
+                "message_ar": "ملف Meta لا يحتوي على صفوف.",
+                "column": "rows",
+                "row": None,
+                "location": "ملف",
+            })
 
         bundle = CanonicalBundle(meta={"source": "meta_export", "rows": len(rows), "errors": errors})
         if errors:
             return bundle
         for row in normalized:
             ad_set_id = row.get("ad_set_id") or row.get("ad_set_name")
-            bundle.ad_spend.append(
-                scrub_bundle({
-                    "ad_set_id": ad_set_id,
-                    "ad_set_name": row.get("ad_set_name") or ad_set_id,
-                    "campaign_id": row.get("campaign_id"),
-                    "campaign_name": row.get("campaign_name"),
-                    "date": row.get("date"),
-                    "spend": float(str(row.get("spend") or "0").replace(",", "") or 0),
-                    "impressions": int(float(str(row.get("impressions") or "0").replace(",", "") or 0)),
-                    "clicks": int(float(str(row.get("clicks") or "0").replace(",", "") or 0)),
-                    "content_ids": [],
-                })
-            )
+            bundle.ad_spend.append(scrub_bundle({
+                "ad_set_id": ad_set_id,
+                "ad_set_name": row.get("ad_set_name") or ad_set_id,
+                "campaign_id": row.get("campaign_id"),
+                "campaign_name": row.get("campaign_name"),
+                "date": row.get("date"),
+                "spend": _number(row.get("spend")),
+                "impressions": _integer(_number(row.get("impressions") or 0)),
+                "clicks": _integer(_number(row.get("clicks") or 0)),
+                "content_ids": [],
+            }))
         return bundle
+
+
+def _number(value: Any) -> float:
+    try:
+        return float(str(value or "0").replace(",", "") or 0)
+    except (TypeError, ValueError):
+        return math.nan
+
+
+def _integer(value: float) -> int:
+    return int(value) if math.isfinite(value) and value >= 0 and value.is_integer() else -1

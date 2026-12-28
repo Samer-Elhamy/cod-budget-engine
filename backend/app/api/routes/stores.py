@@ -5,16 +5,28 @@ from typing import Any, Literal
 
 from fastapi import APIRouter, File, HTTPException, Query, UploadFile
 from fastapi.responses import Response
-from pydantic import BaseModel, Field
+from pydantic import AliasChoices, BaseModel, Field
 from sqlmodel import select
 
 from backend.app.api.deps import CurrentUser, SessionDep
 from backend.app.core.audit import write_audit
 from backend.app.core.encryption import encrypt_credentials
-from backend.app.core.integrations import ask_team, guard_check, translate_constraints
+from backend.app.core.integrations import (
+    ask_team,
+    creative,
+    guard_check,
+    scrub_text,
+    translate_constraints,
+)
 from backend.app.models import (
-    ChangelogEntry, ClientMessage, ConnectorConfig, Recommendation,
-    RecommendationStatus, StoreDataSnapshot, StoreStateCache, UserRole,
+    ChangelogEntry,
+    ClientMessage,
+    ConnectorConfig,
+    Recommendation,
+    RecommendationStatus,
+    StoreDataSnapshot,
+    StoreStateCache,
+    UserRole,
 )
 from backend.app.services import access, dashboard, ingest, plans, reports
 from backend.app.services import export_ads as ads_export_service
@@ -29,9 +41,49 @@ PLANNER_ROLES = {UserRole.store_owner, UserRole.media_buyer, UserRole.operator}
 APPROVER_ROLES = {UserRole.store_owner, UserRole.media_buyer}
 
 
+def _validate_connector_credentials(name: str, credentials: dict[str, Any]) -> None:
+    required = {
+        "woocommerce": ("store_url", "consumer_key", "consumer_secret"),
+        "shopify": ("shop_domain", "access_token"),
+        "bosta": ("api_key",),
+        "csv_sheets": ("sheet_csv_url",),
+    }
+    if name == "easyorders":
+        if not (credentials.get("access_token") or credentials.get("api_key")):
+            raise HTTPException(status_code=422, detail="EasyOrders يحتاج access_token.")
+        return
+    missing = [
+        key for key in required.get(name, ())
+        if not str(credentials.get(key) or "").strip()
+    ]
+    if missing:
+        raise HTTPException(
+            status_code=422,
+            detail=f"بيانات اعتماد الموصل ناقصة: {', '.join(missing)}",
+        )
+
+
+def _trace_for_frontend(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    normalized: list[dict[str, Any]] = []
+    for index, row in enumerate(rows, start=1):
+        normalized.append({
+            "agent": str(row.get("agent") or row.get("role") or "agent"),
+            "role": str(row.get("role") or row.get("agent") or "agent"),
+            "step": index,
+            "content_summary": str(row.get("content_summary") or "")[:200],
+            "tokens_in": int(row.get("tokens_in") or 0),
+            "tokens_out": int(row.get("tokens_out") or 0),
+            "cached": bool(row.get("cached")),
+            "model": str(row.get("model") or "unknown"),
+            "cost_usd": float(row.get("cost_usd") or 0),
+        })
+    return normalized
+
+
 class StoreOut(BaseModel):
     id: uuid.UUID
     name: str
+    niche: str = ""
     slug: str
     tenant_id: uuid.UUID
     currency: str
@@ -39,7 +91,11 @@ class StoreOut(BaseModel):
 
 
 class MessageBody(BaseModel):
-    message: str = Field(min_length=1, max_length=4000)
+    message: str = Field(
+        min_length=1,
+        max_length=4000,
+        validation_alias=AliasChoices("message", "text"),
+    )
 
 
 class AskBody(BaseModel):
@@ -61,19 +117,20 @@ class ConnectorBody(BaseModel):
 
 
 @router.get("")
-def list_stores(session: SessionDep, user: CurrentUser) -> dict[str, Any]:
+def list_stores(session: SessionDep, user: CurrentUser) -> list[dict[str, Any]]:
     stores = access.stores_for_user(session, user)
-    return {
-        "data": [
-            StoreOut(
-                id=store.id, name=store.name, slug=store.slug,
-                tenant_id=store.tenant_id, currency=store.currency,
-                weekly_budget=store.weekly_budget,
-            )
-            for store in stores
-        ],
-        "count": len(stores),
-    }
+    return [
+        StoreOut(
+            id=store.id,
+            name=store.name,
+            niche="",
+            slug=store.slug,
+            tenant_id=store.tenant_id,
+            currency=store.currency,
+            weekly_budget=float(store.weekly_budget or 0),
+        ).model_dump(mode="json")
+        for store in stores
+    ]
 
 
 @router.get("/{store_id}/dashboard")
@@ -84,10 +141,16 @@ def get_dashboard(session: SessionDep, user: CurrentUser, store_id: uuid.UUID) -
 
 @router.post("/{store_id}/uploads/{kind}")
 async def upload_file(
-    session: SessionDep, user: CurrentUser, store_id: uuid.UUID,
-    kind: str, file: UploadFile = File(...),
+    session: SessionDep,
+    user: CurrentUser,
+    store_id: uuid.UUID,
+    kind: str,
+    file: UploadFile = File(...),
 ) -> dict[str, Any]:
-    allowed = {"orders", "inventory", "products", "ad_spend", "shipments", "meta_report", "tiktok_report"}
+    allowed = {
+        "orders", "inventory", "products", "ad_spend", "shipments",
+        "meta_report", "tiktok_report", "google_ads",
+    }
     if kind not in allowed:
         raise HTTPException(status_code=400, detail=f"نوع غير مدعوم: {kind}")
     store = access.user_can_access_store(session, user, store_id, allowed_roles=WRITE_ROLES)
@@ -95,10 +158,19 @@ async def upload_file(
     if len(content) > MAX_UPLOAD_BYTES:
         raise HTTPException(status_code=413, detail="حجم الملف يتجاوز الحد المسموح وهو 20 MB")
     try:
-        return ingest.process_upload(
-            session, store, kind=kind, filename=file.filename or "upload.csv",
-            content=content, user_id=user.id,
+        result = ingest.process_upload(
+            session,
+            store,
+            kind=kind,
+            filename=file.filename or "upload.csv",
+            content=content,
+            user_id=user.id,
         )
+        return {
+            **result,
+            "rows": int(result.get("row_count") or 0),
+            "row_count": int(result.get("row_count") or 0),
+        }
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
     except (ValueError, KeyError, UnicodeDecodeError) as exc:
@@ -107,7 +179,10 @@ async def upload_file(
 
 @router.put("/{store_id}/cash")
 def set_cash_balance(
-    session: SessionDep, user: CurrentUser, store_id: uuid.UUID, body: CashBalanceBody,
+    session: SessionDep,
+    user: CurrentUser,
+    store_id: uuid.UUID,
+    body: CashBalanceBody,
 ) -> dict[str, Any]:
     store = access.user_can_access_store(session, user, store_id, allowed_roles=WRITE_ROLES)
     snapshot = session.exec(
@@ -124,9 +199,14 @@ def set_cash_balance(
     if cache:
         session.delete(cache)
     write_audit(
-        session, tenant_id=store.tenant_id, store_id=store.id, user_id=user.id,
-        action="store.cash_balance.update", resource_type="store",
-        resource_id=str(store.id), details={"cash_available": body.cash_available},
+        session,
+        tenant_id=store.tenant_id,
+        store_id=store.id,
+        user_id=user.id,
+        action="store.cash_balance.update",
+        resource_type="store",
+        resource_id=str(store.id),
+        details={"cash_available": body.cash_available},
     )
     session.commit()
     return {"ok": True, "cash_available": body.cash_available}
@@ -134,8 +214,11 @@ def set_cash_balance(
 
 @router.post("/{store_id}/connectors/{name}")
 def configure_connector(
-    session: SessionDep, user: CurrentUser, store_id: uuid.UUID,
-    name: str, body: ConnectorBody,
+    session: SessionDep,
+    user: CurrentUser,
+    store_id: uuid.UUID,
+    name: str,
+    body: ConnectorBody,
 ) -> dict[str, Any]:
     store = access.user_can_access_store(session, user, store_id, allowed_roles=WRITE_ROLES)
     if name not in ADAPTERS:
@@ -146,6 +229,8 @@ def configure_connector(
             status_code=422,
             detail="هذا الموصل يستقبل ملفات CSV مرفوعة فقط ولا يدعم المزامنة المباشرة.",
         )
+    if name not in upload_only:
+        _validate_connector_credentials(name, body.credentials)
     row = session.exec(
         select(ConnectorConfig).where(
             ConnectorConfig.tenant_id == store.tenant_id,
@@ -153,17 +238,25 @@ def configure_connector(
             ConnectorConfig.name == name,
         )
     ).first()
+    encrypted = encrypt_credentials(body.credentials)
     if not row:
         row = ConnectorConfig(
-            tenant_id=store.tenant_id, store_id=store.id,
-            name=name, credentials_encrypted=encrypt_credentials(body.credentials),
+            tenant_id=store.tenant_id,
+            store_id=store.id,
+            name=name,
+            credentials_encrypted=encrypted,
         )
     else:
-        row.credentials_encrypted = encrypt_credentials(body.credentials)
+        row.credentials_encrypted = encrypted
     session.add(row)
     write_audit(
-        session, tenant_id=store.tenant_id, store_id=store.id, user_id=user.id,
-        action="connector.configure", resource_type="connector", resource_id=name,
+        session,
+        tenant_id=store.tenant_id,
+        store_id=store.id,
+        user_id=user.id,
+        action="connector.configure",
+        resource_type="connector",
+        resource_id=name,
         details={"sync_requested": body.sync},
     )
     session.commit()
@@ -174,50 +267,66 @@ def configure_connector(
 
 @router.get("/{store_id}/plan")
 def get_plan(
-    session: SessionDep, user: CurrentUser, store_id: uuid.UUID,
+    session: SessionDep,
+    user: CurrentUser,
+    store_id: uuid.UUID,
     week: str | None = Query(None),
 ) -> dict[str, Any]:
     store = access.user_can_access_store(session, user, store_id)
-    return plans.get_plan(session, store, week)
+    result = plans.get_plan(session, store, week)
+    if not result.get("plan"):
+        raise HTTPException(status_code=404, detail="لا توجد خطة محفوظة لهذا الأسبوع.")
+    return {**result["plan"], "plan_id": result.get("plan_id"), "created_at": result.get("created_at")}
 
 
 @router.post("/{store_id}/plan/generate")
 def generate_plan(
-    session: SessionDep, user: CurrentUser, store_id: uuid.UUID,
+    session: SessionDep,
+    user: CurrentUser,
+    store_id: uuid.UUID,
     week: str | None = Query(None),
 ) -> dict[str, Any]:
     store = access.user_can_access_store(session, user, store_id, allowed_roles=PLANNER_ROLES)
-    return plans.generate_plan(session, store, week=week, user_id=user.id)
+    result = plans.generate_plan(session, store, week=week, user_id=user.id)
+    return {**result["plan"], "plan_id": result["plan_id"]}
 
 
 @router.get("/{store_id}/recommendations")
 def list_recommendations(
-    session: SessionDep, user: CurrentUser, store_id: uuid.UUID,
+    session: SessionDep,
+    user: CurrentUser,
+    store_id: uuid.UUID,
     status: RecommendationStatus = Query(RecommendationStatus.pending),
-) -> dict[str, Any]:
+) -> list[dict[str, Any]]:
     store = access.user_can_access_store(session, user, store_id)
     rows = session.exec(
-        select(Recommendation).where(
+        select(Recommendation)
+        .where(
             Recommendation.tenant_id == store.tenant_id,
             Recommendation.store_id == store.id,
             Recommendation.status == status,
         )
+        .order_by(Recommendation.created_at.desc())
     ).all()
-    return {
-        "data": [
-            {
-                "id": str(row.id), "ad_set_id": row.ad_set_id,
-                "status": row.status.value, "payload": row.payload,
-                "week_start": row.week_start,
-            }
-            for row in rows
-        ],
-        "count": len(rows),
-    }
+    return [
+        {
+            "id": str(row.id),
+            "store_id": str(row.store_id),
+            "kind": "budget_allocation",
+            "title_ar": f"تعديل ميزانية {row.payload.get('ad_set_name') or row.ad_set_id}",
+            "detail_ar": str(row.payload.get("reason_ar") or "مراجعة توزيع الميزانية المقترح."),
+            "status": row.status.value,
+            "created_at": row.created_at.isoformat() if row.created_at else None,
+            "ad_set_id": row.ad_set_id,
+            "payload": row.payload,
+            "week_start": row.week_start,
+        }
+        for row in rows
+    ]
 
 
 @router.get("/{store_id}/changelog")
-def changelog(session: SessionDep, user: CurrentUser, store_id: uuid.UUID) -> dict[str, Any]:
+def changelog(session: SessionDep, user: CurrentUser, store_id: uuid.UUID) -> list[dict[str, Any]]:
     store = access.user_can_access_store(session, user, store_id)
     rows = session.exec(
         select(ChangelogEntry)
@@ -227,16 +336,20 @@ def changelog(session: SessionDep, user: CurrentUser, store_id: uuid.UUID) -> di
         )
         .order_by(ChangelogEntry.created_at.desc())
     ).all()
-    return {
-        "data": [
-            {
-                "id": str(row.id), "action": row.action,
-                "summary_ar": row.summary_ar, "details": row.details,
-                "created_at": row.created_at,
-            }
-            for row in rows
-        ]
-    }
+    return [
+        {
+            "id": str(row.id),
+            "at": row.created_at.isoformat() if row.created_at else "",
+            "actor": str(row.user_id) if row.user_id else "system",
+            "action_ar": row.summary_ar,
+            "payload_summary_ar": str(
+                (row.details or {}).get("note") or (row.details or {}).get("summary") or ""
+            ),
+            "action": row.action,
+            "details": row.details,
+        }
+        for row in rows
+    ]
 
 
 @router.get("/{store_id}/export/ads-manager.csv")
@@ -244,61 +357,147 @@ def export_ads(session: SessionDep, user: CurrentUser, store_id: uuid.UUID) -> R
     store = access.user_can_access_store(session, user, store_id)
     content = ads_export_service.ads_manager_csv(session, store)
     return Response(
-        content=content, media_type="text/csv",
+        content=content,
+        media_type="text/csv",
         headers={"Content-Disposition": "attachment; filename=ads-manager-bulk.csv"},
     )
 
 
 @router.post("/{store_id}/messages")
 def client_message(
-    session: SessionDep, user: CurrentUser, store_id: uuid.UUID, body: MessageBody,
+    session: SessionDep,
+    user: CurrentUser,
+    store_id: uuid.UUID,
+    body: MessageBody,
 ) -> dict[str, Any]:
     store = access.user_can_access_store(session, user, store_id)
     try:
         guard = guard_check(body.message)
-        if not guard.get("allowed", True):
-            raise HTTPException(status_code=400, detail=guard.get("reason_ar", "رسالة مرفوضة"))
+        if guard.get("allowed") is False or guard.get("safe") is False:
+            raise HTTPException(
+                status_code=400,
+                detail=guard.get("reason_ar") or guard.get("reasons") or "رسالة مرفوضة",
+            )
+        safe_message = scrub_text(body.message)
         state = build_store_state(session, store)
-        constraints = translate_constraints(body.message, state)
+        constraints = translate_constraints(
+            safe_message,
+            state,
+            tenant_id=str(store.tenant_id),
+        )
+    except HTTPException:
+        raise
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="تعذر تحويل الرسالة إلى قيود آمنة.") from exc
+
     if constraints.get("stub"):
         raise HTTPException(status_code=503, detail="خدمة تحويل الرسائل إلى قيود غير متاحة حاليًا.")
     row = ClientMessage(
-        tenant_id=store.tenant_id, store_id=store.id, user_id=user.id,
-        message=body.message, constraints=constraints, guard_result=guard,
+        tenant_id=store.tenant_id,
+        store_id=store.id,
+        user_id=user.id,
+        message=safe_message,
+        constraints=constraints,
+        guard_result=guard,
         status="pending_approval",
     )
     session.add(row)
+    write_audit(
+        session,
+        tenant_id=store.tenant_id,
+        store_id=store.id,
+        user_id=user.id,
+        action="client_message.submit",
+        resource_type="client_message",
+        resource_id=str(row.id),
+        details={"status": "pending_approval", "message_length": len(safe_message)},
+    )
     session.commit()
-    return {"id": str(row.id), "constraints": constraints, "status": row.status}
+    return {"ok": True, "id": str(row.id), "constraints": constraints, "status": row.status}
 
 
 @router.post("/{store_id}/ask")
 def ask_store(
-    session: SessionDep, user: CurrentUser, store_id: uuid.UUID, body: AskBody,
+    session: SessionDep,
+    user: CurrentUser,
+    store_id: uuid.UUID,
+    body: AskBody,
 ) -> dict[str, Any]:
     store = access.user_can_access_store(session, user, store_id)
-    state = build_store_state(session, store)
     try:
-        result = ask_team(body.question, state, mode=None, tenant_id=str(store.tenant_id))
+        guard = guard_check(body.question)
+        if guard.get("allowed") is False or guard.get("safe") is False:
+            raise HTTPException(
+                status_code=400,
+                detail=guard.get("reason_ar") or guard.get("reasons") or "الطلب مرفوض",
+            )
+        safe_question = scrub_text(body.question)
+        state = build_store_state(session, store)
+        if body.kind == "creative":
+            result = creative(safe_question, state, tenant_id=str(store.tenant_id))
+            if result.get("blocked"):
+                raise HTTPException(status_code=400, detail="تم حظر الطلب بواسطة فحص الأمان.")
+            trace = _trace_for_frontend(result.get("trace") or [])
+            return {
+                "causes_ranked": [],
+                "recommendation_ar": " | ".join(
+                    str(item) for item in (result.get("angles") or []) + (result.get("offers") or [])
+                ),
+                "agent_trace": trace,
+                "tokens": {
+                    "in": sum(int(item.get("tokens_in") or 0) for item in trace),
+                    "out": sum(int(item.get("tokens_out") or 0) for item in trace),
+                    "cached": sum(int(item.get("tokens_cached") or 0) for item in trace),
+                },
+                "cost_usd": float(result.get("cost") or 0),
+                "mode": "creative",
+            }
+
+        result = ask_team(
+            safe_question,
+            state,
+            mode=None,
+            tenant_id=str(store.tenant_id),
+        )
+    except HTTPException:
+        raise
     except RuntimeError as exc:
         raise HTTPException(status_code=503, detail=str(exc)) from exc
+    if result.get("blocked"):
+        raise HTTPException(status_code=400, detail="تم حظر الطلب بواسطة فحص الأمان.")
     if result.get("stub"):
         raise HTTPException(status_code=503, detail="خدمة الوكلاء غير متاحة حاليًا.")
-    return {"kind": body.kind, "diagnosis": result}
+    response = {
+        "causes_ranked": result.get("causes_ranked") or [],
+        "recommendation_ar": result.get("recommendation_ar") or "",
+        "agent_trace": _trace_for_frontend(result.get("agent_trace") or []),
+        "tokens": result.get("tokens") or {"in": 0, "out": 0, "cached": 0},
+        "cost_usd": float(result.get("cost_usd") or 0),
+        "mode": result.get("mode") or "d0",
+    }
+    if result.get("replay_id"):
+        response["replay_id"] = result["replay_id"]
+    return response
 
 
 @router.get("/{store_id}/reports/monthly")
 def monthly_report(
-    session: SessionDep, user: CurrentUser, store_id: uuid.UUID,
+    session: SessionDep,
+    user: CurrentUser,
+    store_id: uuid.UUID,
     month: str = Query(..., pattern=r"^\d{4}-\d{2}$"),
     format: Literal["html", "pdf"] = Query("html"),
 ) -> Response:
     store = access.user_can_access_store(session, user, store_id)
-    data, media, filename = reports.monthly_report(session, store, month, format)
+    try:
+        data, media, filename = reports.monthly_report(session, store, month, format)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
     return Response(
-        content=data, media_type=media,
+        content=data,
+        media_type=media,
         headers={"Content-Disposition": f'inline; filename="{filename}"'},
     )
 
@@ -306,24 +505,48 @@ def monthly_report(
 rec_router = APIRouter(tags=["recommendations"])
 
 
+def _recommendation_response(rec: Recommendation) -> dict[str, Any]:
+    return {
+        "id": str(rec.id),
+        "store_id": str(rec.store_id),
+        "kind": "budget_allocation",
+        "title_ar": f"تعديل ميزانية {rec.payload.get('ad_set_name') or rec.ad_set_id}",
+        "detail_ar": str(rec.payload.get("reason_ar") or "مراجعة توزيع الميزانية المقترح."),
+        "status": rec.status.value,
+        "created_at": rec.created_at.isoformat() if rec.created_at else None,
+        "ad_set_id": rec.ad_set_id,
+        "payload": rec.payload,
+        "week_start": rec.week_start,
+    }
+
+
 @rec_router.post("/recommendations/{rid}/approve")
 def approve_rec(
-    session: SessionDep, user: CurrentUser, rid: uuid.UUID, body: RecNote,
+    session: SessionDep,
+    user: CurrentUser,
+    rid: uuid.UUID,
+    body: RecNote | None = None,
 ) -> dict[str, Any]:
     recommendation = session.get(Recommendation, rid)
     if not recommendation:
         raise HTTPException(status_code=404, detail="التوصية غير موجودة")
     access.user_can_access_store(
-        session, user, recommendation.store_id, allowed_roles=APPROVER_ROLES,
+        session,
+        user,
+        recommendation.store_id,
+        allowed_roles=APPROVER_ROLES,
     )
-    plans.approve_recommendation(session, recommendation, user.id, body.note)
+    plans.approve_recommendation(session, recommendation, user.id, body.note if body else None)
     session.commit()
-    return {"id": str(recommendation.id), "status": recommendation.status.value}
+    return _recommendation_response(recommendation)
 
 
 @rec_router.post("/recommendations/{rid}/reject")
 def reject_rec(
-    session: SessionDep, user: CurrentUser, rid: uuid.UUID, body: RecNote,
+    session: SessionDep,
+    user: CurrentUser,
+    rid: uuid.UUID,
+    body: RecNote,
 ) -> dict[str, Any]:
     if not body.note:
         raise HTTPException(status_code=400, detail="الملاحظة مطلوبة عند الرفض")
@@ -331,8 +554,11 @@ def reject_rec(
     if not recommendation:
         raise HTTPException(status_code=404, detail="التوصية غير موجودة")
     access.user_can_access_store(
-        session, user, recommendation.store_id, allowed_roles=APPROVER_ROLES,
+        session,
+        user,
+        recommendation.store_id,
+        allowed_roles=APPROVER_ROLES,
     )
     plans.reject_recommendation(session, recommendation, user.id, body.note)
     session.commit()
-    return {"id": str(recommendation.id), "status": recommendation.status.value}
+    return _recommendation_response(recommendation)

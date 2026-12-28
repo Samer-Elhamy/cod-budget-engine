@@ -25,7 +25,7 @@ def test_real_ingestion_to_plan_approval_report_and_export(
     client: TestClient,
     owner_headers: dict[str, str],
 ) -> None:
-    store_id = client.get("/api/v1/stores", headers=owner_headers).json()["data"][0]["id"]
+    store_id = client.get("/api/v1/stores", headers=owner_headers).json()[0]["id"]
 
     _upload(
         client, owner_headers, store_id, "products", "products.csv",
@@ -63,7 +63,7 @@ def test_real_ingestion_to_plan_approval_report_and_export(
         headers=owner_headers,
     )
     assert generated.status_code == 200, generated.text
-    decision = generated.json()["plan"]
+    decision = generated.json()
     assert decision["engine"] == "a2"
     assert decision["validator"]["passed"] is True
 
@@ -72,8 +72,8 @@ def test_real_ingestion_to_plan_approval_report_and_export(
         headers=owner_headers,
     )
     assert listed.status_code == 200
-    assert len(listed.json()["data"]) == 1
-    recommendation_id = listed.json()["data"][0]["id"]
+    assert len(listed.json()) == 1
+    recommendation_id = listed.json()[0]["id"]
 
     approved = client.post(
         f"/api/v1/recommendations/{recommendation_id}/approve",
@@ -90,7 +90,7 @@ def test_real_ingestion_to_plan_approval_report_and_export(
 
     changelog = client.get(f"/api/v1/stores/{store_id}/changelog", headers=owner_headers)
     assert changelog.status_code == 200
-    assert any(row["action"] == "recommendation.approve" for row in changelog.json()["data"])
+    assert any(row["action"] == "recommendation.approve" for row in changelog.json())
 
     exported = client.get(
         f"/api/v1/stores/{store_id}/export/ads-manager.csv",
@@ -114,13 +114,13 @@ def test_rejection_is_audited_and_cannot_be_repeated(
     client: TestClient,
     owner_headers: dict[str, str],
 ) -> None:
-    store_id = client.get("/api/v1/stores", headers=owner_headers).json()["data"][0]["id"]
+    store_id = client.get("/api/v1/stores", headers=owner_headers).json()[0]["id"]
     plan = client.post(f"/api/v1/stores/{store_id}/plan/generate", headers=owner_headers)
     assert plan.status_code == 200, plan.text
     pending = client.get(
         f"/api/v1/stores/{store_id}/recommendations?status=pending",
         headers=owner_headers,
-    ).json()["data"]
+    ).json()
     recommendation_id = pending[0]["id"]
 
     missing_note = client.post(
@@ -142,7 +142,7 @@ def test_rejection_is_audited_and_cannot_be_repeated(
         json={"note": "محاولة ثانية"},
     )
     assert repeated.status_code == 409
-    history = client.get(f"/api/v1/stores/{store_id}/changelog", headers=owner_headers).json()["data"]
+    history = client.get(f"/api/v1/stores/{store_id}/changelog", headers=owner_headers).json()
     assert any(item["action"] == "recommendation.reject" for item in history)
 
 
@@ -152,13 +152,13 @@ def test_role_permissions_are_enforced(
     buyer_headers: dict[str, str],
     operator_headers: dict[str, str],
 ) -> None:
-    store_id = client.get("/api/v1/stores", headers=owner_headers).json()["data"][0]["id"]
+    store_id = client.get("/api/v1/stores", headers=owner_headers).json()[0]["id"]
     plan = client.post(f"/api/v1/stores/{store_id}/plan/generate", headers=owner_headers)
     assert plan.status_code == 200, plan.text
     recommendation_id = client.get(
         f"/api/v1/stores/{store_id}/recommendations?status=pending",
         headers=owner_headers,
-    ).json()["data"][0]["id"]
+    ).json()[0]["id"]
 
     buyer_upload = client.post(
         f"/api/v1/stores/{store_id}/uploads/inventory",
@@ -180,3 +180,27 @@ def test_role_permissions_are_enforced(
         files={"file": ("inventory.csv", b"product_id,size,quantity\nP,M,2\n", "text/csv")},
     )
     assert operator_upload.status_code == 200, operator_upload.text
+
+
+def test_api_shapes_match_frontend_contracts(
+    client: TestClient,
+    owner_headers: dict[str, str],
+) -> None:
+    store_id = client.get("/api/v1/stores", headers=owner_headers).json()[0]["id"]
+    dashboard = client.get(f"/api/v1/stores/{store_id}/dashboard", headers=owner_headers)
+    assert dashboard.status_code == 200
+    payload = dashboard.json()
+    assert {"sales", "refusal_rate", "inventory_by_size", "cash", "weekly"} <= set(payload)
+
+    message = client.post(
+        f"/api/v1/stores/{store_id}/messages",
+        headers=owner_headers,
+        json={"text": "راجع حالة الشحنات"},
+    )
+    assert message.status_code in {200, 409, 422, 503}
+
+    system = client.get("/api/v1/system/status", headers=owner_headers)
+    assert system.status_code == 200
+    assert isinstance(system.json(), list)
+    if system.json():
+        assert {"component", "status", "flag", "version"} <= set(system.json()[0])

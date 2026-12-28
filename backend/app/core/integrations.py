@@ -66,12 +66,28 @@ def ask_team(
     return real_ask_team(question, state, mode=team, tenant_id=tenant_id or "")
 
 
-def translate_constraints(message: str, state: dict[str, Any]) -> dict[str, Any]:
+def creative(
+    brief: str,
+    state: dict[str, Any],
+    tenant_id: str | None = None,
+) -> dict[str, Any]:
+    try:
+        from agents import creative as real_creative
+    except Exception as exc:  # noqa: BLE001
+        raise RuntimeError("مسار الإبداع غير متاح حاليًا.") from exc
+    return real_creative(brief, state, tenant_id=tenant_id)
+
+
+def translate_constraints(
+    message: str,
+    state: dict[str, Any],
+    tenant_id: str | None = None,
+) -> dict[str, Any]:
     try:
         from agents import translate_constraints as real_translate_constraints
     except Exception as exc:  # noqa: BLE001
         raise RuntimeError("خدمة تحويل الرسائل إلى قيود غير متاحة.") from exc
-    return real_translate_constraints(message, state)
+    return real_translate_constraints(message, state, tenant_id=tenant_id)
 
 
 def guard_check(text: str) -> dict[str, Any]:
@@ -106,12 +122,13 @@ def system_components() -> list[ComponentInfo]:
         ("privacy", None),
         ("gateway", None),
     ]
-    return [
-        ComponentInfo(
+    output: list[ComponentInfo] = []
+    for name, flag in components:
+        ok, version = _try_import(name)
+        output.append(ComponentInfo(
             name=name,
-            status="real" if _try_import(name)[0] else "stub",
-            version=_try_import(name)[1],
+            status="real" if ok else "stub",
+            version=version,
             flag_value=flag,
-        )
-        for name, flag in components
-    ]
+        ))
+    return output

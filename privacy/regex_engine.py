@@ -3,14 +3,10 @@
 from __future__ import annotations
 
 import hashlib
-import os
 import re
 from typing import Any
 
-EGYPT_MOBILE = re.compile(
-    r"(?:\+20|0020|0)?1[0125][0-9\u0660-\u0669]{8}",
-    re.UNICODE,
-)
+EGYPT_MOBILE = re.compile(r"(?:\+20|0020|0)?1[0125][0-9\u0660-\u0669]{8}", re.UNICODE)
 NATIONAL_ID = re.compile(r"\b[0-9\u0660-\u0669]{14}\b")
 EMAIL = re.compile(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}")
 ARABIC_NAME = re.compile(
@@ -27,6 +23,13 @@ ADDRESS = re.compile(
 )
 
 _ARABIC_INDIC = str.maketrans("٠١٢٣٤٥٦٧٨٩", "0123456789")
+_ID_KEYS = {"customer_id", "client_id", "user_id"}
+_PHONE_KEYS = {"phone", "mobile", "telephone", "phone_number", "mobile_number"}
+_EMAIL_KEYS = {"email", "email_address"}
+_IDENTITY_KEYS = {"national_id", "national_number", "identity_number"}
+_ADDRESS_KEYS = {"address", "street_address", "shipping_address", "billing_address"}
+_NAME_KEYS = {"first_name", "last_name", "full_name", "customer_name", "recipient_name"}
+_PRIVATE_CONTAINERS = {"customer", "billing", "shipping", "contact", "recipient", "profile"}
 
 
 def _normalize_digits(text: str) -> str:
@@ -40,26 +43,61 @@ def _hash_id(value: str, salt: str) -> str:
 def scrub_text_regex(text: str) -> str:
     if not text:
         return text
-    t = _normalize_digits(text)
-    t = EGYPT_MOBILE.sub("<PHONE>", t)
-    t = NATIONAL_ID.sub("<NATIONAL_ID>", t)
-    t = EMAIL.sub("<EMAIL>", t)
-    t = ARABIC_NAME.sub("<NAME>", t)
-    t = ADDRESS.sub("<ADDRESS>", t)
-    return t
+    value = _normalize_digits(text)
+    value = EGYPT_MOBILE.sub("<PHONE>", value)
+    value = NATIONAL_ID.sub("<NATIONAL_ID>", value)
+    value = EMAIL.sub("<EMAIL>", value)
+    value = ARABIC_NAME.sub("<NAME>", value)
+    value = ADDRESS.sub("<ADDRESS>", value)
+    return value
 
 
-def scrub_record_regex(record: dict[str, Any], fields: list[str] | None, salt: str) -> dict[str, Any]:
-    out = dict(record)
-    keys = fields if fields is not None else list(out.keys())
+def _scrub_value(
+    value: Any,
+    salt: str,
+    key: str | None = None,
+    private_context: bool = False,
+) -> Any:
+    if value is None:
+        return None
+
+    normalized_key = (key or "").strip().casefold()
+    is_private_context = private_context or normalized_key in _PRIVATE_CONTAINERS
+
+    if normalized_key in _ID_KEYS:
+        return f"cust_{_hash_id(str(value), salt)}"
+    if normalized_key in _PHONE_KEYS:
+        return "<PHONE>"
+    if normalized_key in _EMAIL_KEYS:
+        return "<EMAIL>"
+    if normalized_key in _IDENTITY_KEYS:
+        return "<NATIONAL_ID>"
+    if normalized_key in _ADDRESS_KEYS:
+        return "<ADDRESS>"
+    if normalized_key in _NAME_KEYS or (is_private_context and normalized_key == "name"):
+        return "<NAME>"
+
+    if isinstance(value, str):
+        return scrub_text_regex(value)
+    if isinstance(value, dict):
+        return {
+            str(child_key): _scrub_value(child, salt, str(child_key), is_private_context)
+            for child_key, child in value.items()
+        }
+    if isinstance(value, list):
+        return [_scrub_value(item, salt, private_context=private_context) for item in value]
+    if isinstance(value, tuple):
+        return tuple(_scrub_value(item, salt, private_context=private_context) for item in value)
+    return value
+
+
+def scrub_record_regex(
+    record: dict[str, Any],
+    fields: list[str] | None,
+    salt: str,
+) -> dict[str, Any]:
+    keys = list(record) if fields is None else [key for key in fields if key in record]
+    output = dict(record)
     for key in keys:
-        if key not in out:
-            continue
-        val = out[key]
-        if key in ("customer_id", "client_id", "user_id") and val is not None:
-            out[key] = f"cust_{_hash_id(str(val), salt)}"
-        elif isinstance(val, str):
-            out[key] = scrub_text_regex(val)
-        elif isinstance(val, dict):
-            out[key] = scrub_record_regex(val, None, salt)
-    return out
+        output[key] = _scrub_value(record[key], salt, key)
+    return output
