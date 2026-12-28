@@ -58,6 +58,16 @@ def test_real_ingestion_to_plan_approval_report_and_export(
     )
     assert cash.status_code == 200, cash.text
 
+    dashboard = client.get(
+        f"/api/v1/stores/{store_id}/dashboard",
+        headers=owner_headers,
+    )
+    assert dashboard.status_code == 200, dashboard.text
+    weekly = dashboard.json()["weekly"]
+    assert weekly, "dashboard must derive weekly trends from canonical snapshots"
+    assert weekly[0]["sales"] == 500.0
+    assert weekly[0]["ad_spend"] == 8000.0
+
     generated = client.post(
         f"/api/v1/stores/{store_id}/plan/generate?week=2026-12-21",
         headers=owner_headers,
@@ -191,9 +201,6 @@ def test_api_shapes_match_frontend_contracts(
     assert dashboard.status_code == 200
     payload = dashboard.json()
     assert {"sales", "refusal_rate", "inventory_by_size", "cash", "weekly"} <= set(payload)
-    assert payload["weekly"], "dashboard must derive weekly trends from canonical snapshots"
-    assert payload["weekly"][0]["sales"] == 500.0
-    assert payload["weekly"][0]["ad_spend"] == 8000.0
 
     message = client.post(
         f"/api/v1/stores/{store_id}/messages",
