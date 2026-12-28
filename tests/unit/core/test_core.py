@@ -63,6 +63,11 @@ def test_milp_objective_moves_budget_toward_higher_marginal_profit():
     state["attribution"]["matrix"] = {
         key: state["attribution"]["matrix"][key] for key in ("g1", "g2")
     }
+    # Remove inventory as a confounder: this regression isolates objective
+    # direction rather than testing stockout handling.
+    for product in state["products"]:
+        if product["id"] in {"p1", "p2"}:
+            product["sizes"] = {size: 1_000 for size in product["sizes"]}
     state["budget_weekly"] = 7_200.0
     for ad_set in state["ad_sets"]:
         ad_set["spend_last_week"] = 3_600.0
