@@ -3,7 +3,7 @@ import path from "node:path"
 
 const cwd = process.cwd()
 const frontendDir = path.basename(cwd) === "frontend" ? cwd : path.resolve(cwd, "frontend")
-const testDir = path.resolve(frontendDir, "../tests/e2e")
+const testDir = path.resolve(frontendDir, "tests/e2e")
 
 const baseURL = process.env.BASE_URL ?? "http://127.0.0.1:5173"
 
