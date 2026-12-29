@@ -6,13 +6,23 @@ import math
 from typing import Any
 
 
+_AGENT_ONLY_KEYS = ("summary", "weekly_totals", "weekly_metrics")
+
+
+def _core_state(state: dict[str, Any]) -> dict[str, Any]:
+    """Drop agent-only KPI fields that the core state contract does not accept."""
+    if isinstance(state, dict) and any(k in state for k in _AGENT_ONLY_KEYS):
+        return {k: v for k, v in state.items() if k not in _AGENT_ONLY_KEYS}
+    return state
+
+
 def plan_week(state: dict[str, Any], constraints: dict[str, Any] | None = None, engine: str = "milp") -> dict[str, Any]:
     try:
         from core.engine import plan_week as _plan
     except ImportError as e:
         raise RuntimeError("OR engine (core.engine.plan_week) is not available") from e
     try:
-        return _plan(state, constraints=constraints, engine=engine)
+        return _plan(_core_state(state), constraints=constraints, engine=engine)
     except Exception as e:
         raise RuntimeError(f"OR engine plan_week failed: {e}") from e
 
@@ -25,7 +35,7 @@ def what_if(
     try:
         from core.engine import what_if as _wi
 
-        return _wi(state, changes, constraints=constraints)
+        return _wi(_core_state(state), changes, constraints=constraints)
     except ImportError:
         decision = plan_week(state, constraints=constraints)
         return {"baseline": decision, "changes": changes, "note": "what_if stub"}

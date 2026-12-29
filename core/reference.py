@@ -19,10 +19,11 @@ def plan_oracle(state: dict[str, Any], budget_scale: float = 1.0) -> dict[str, A
         score = 0.0
         for pid in g.get("product_ids", []):
             par = true.get(pid, {})
-            a = float(par.get("a", 10))
-            kappa = float(par.get("kappa", 800))
-            prev = float(g.get("spend_last_week", budget / max(len(active), 1)))
-            sat = 1.0 - __import__("math").exp(-prev / kappa)
+            a = float(par.get("a", 70.0))
+            kappa = float(par.get("kappa", 6000.0))
+            lam = float(par.get("lam", 0.3))
+            prev = float(g.get("spend_last_week", 0.0)) or budget / max(len(active), 1)
+            sat = 1.0 - __import__("math").exp(-(prev / (1.0 - lam)) / kappa)
             score += a * sat
         scores.append((g, max(score, 1e-6)))
     total = sum(s for _, s in scores)

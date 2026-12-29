@@ -100,7 +100,7 @@ MOCK_LIMITATIONS: list[str] = [
     "Token estimates in mock_diagnostics use len//4 approximations, not real provider tokenization.",
     "real_tokens and real_cost_usd are null because no real LLM provider was called.",
     "Known development causes only (sim/causes_known.json); sealed/independent evaluation not run.",
-    "profit_week, profit_prev, and cash_collected are None in history-derived metrics_summary.",
+    "D0 flags any week-over-week profit decrease, so control runs can raise profit_drop from noise.",
 ]
 
 
@@ -473,10 +473,18 @@ def build_case_snapshot(case_id: str, seed: int, snapshot_week: int) -> dict[str
             captured["state"] = state
         return plan_baseline_a(state)
 
-    run_policy(_capture_policy, seed=seed, weeks=snapshot_week + 2, config=cfg)
+    result = run_policy(_capture_policy, seed=seed, weeks=snapshot_week + 2, config=cfg)
     if "state" not in captured:
         raise RuntimeError(f"Failed to capture snapshot for case={case_id}, seed={seed}, week={snapshot_week}")
-    return captured["state"]
+    # Only observed KPIs up to snapshot_week; never cause IDs or later weeks.
+    kpis = result["weekly_kpis"]
+    summary = {
+        "profit_week": round(float(kpis[snapshot_week]["profit"]), 2),
+        "cash_collected": round(float(kpis[snapshot_week]["cash_balance"]), 2),
+    }
+    if snapshot_week > 0:
+        summary["profit_prev"] = round(float(kpis[snapshot_week - 1]["profit"]), 2)
+    return {**captured["state"], "summary": summary}
 
 
 def _detect_fallback_reason(result: dict[str, Any], mode: str, *, auto_escalate: bool = False) -> str | None:

@@ -1,8 +1,8 @@
 {
   "store_id": "demo_egy_cod",
-  "week_start": "2025-01-13",
+  "week_start": "2025-03-24",
   "budget_weekly": 18000.0,
-  "cash_available": 51140.46,
+  "cash_available": 56692.48,
   "currency": "EGP",
   "ad_sets": [
     {
@@ -12,7 +12,7 @@
         "p1"
       ],
       "status": "active",
-      "spend_last_week": 5400.0
+      "spend_last_week": 3600.0
     },
     {
       "id": "g2",
@@ -30,7 +30,7 @@
         "p3"
       ],
       "status": "active",
-      "spend_last_week": 5400.0
+      "spend_last_week": 3600.0
     },
     {
       "id": "g4",
@@ -49,7 +49,7 @@
         "p3"
       ],
       "status": "active",
-      "spend_last_week": 0.0
+      "spend_last_week": 3600.0
     }
   ],
   "products": [
@@ -69,10 +69,10 @@
         0.3
       ],
       "sizes": {
-        "S": 41,
-        "M": 53,
-        "L": 49,
-        "XL": 29
+        "S": 33,
+        "M": 0,
+        "L": 0,
+        "XL": 25
       },
       "core_sizes": [
         "M",
@@ -102,10 +102,10 @@
         0.3
       ],
       "sizes": {
-        "S": 24,
-        "M": 40,
-        "L": 35,
-        "XL": 20
+        "S": 17,
+        "M": 24,
+        "L": 30,
+        "XL": 15
       },
       "core_sizes": [
         "M",
@@ -135,10 +135,10 @@
         0.3
       ],
       "sizes": {
-        "30": 18,
-        "32": 29,
-        "34": 38,
-        "36": 24
+        "30": 11,
+        "32": 17,
+        "34": 25,
+        "36": 15
       },
       "core_sizes": [
         "32",
@@ -168,9 +168,9 @@
         0.3
       ],
       "sizes": {
-        "S": 25,
-        "M": 39,
-        "L": 32
+        "S": 17,
+        "M": 21,
+        "L": 29
       },
       "core_sizes": [
         "M"
@@ -186,37 +186,40 @@
   "history": [
     {
       "week_start": "2025-01-06",
-      "product_id": "p2",
-      "ad_set_id": "g2",
-      "spend": 3600.0,
-      "impressions": 79996,
-      "clicks": 1757,
-      "orders": 3,
-      "delivered": 2,
-      "refused": 1,
-      "returned": 0,
-      "revenue": 1098.0,
-      "size_sales": {
-        "XL": 1,
-        "L": 2
-      }
-    },
-    {
-      "week_start": "2025-01-06",
       "product_id": "p1",
       "ad_set_id": "g1",
       "spend": 5400.0,
       "impressions": 119994,
       "clicks": 2639,
-      "orders": 8,
-      "delivered": 4,
-      "refused": 4,
-      "returned": 0,
-      "revenue": 1196.0,
+      "orders": 56,
+      "delivered": 43,
+      "refused": 13,
+      "returned": 2,
+      "revenue": 12259.0,
       "size_sales": {
-        "L": 1,
-        "M": 5,
-        "XL": 2
+        "L": 19,
+        "M": 18,
+        "S": 7,
+        "XL": 12
+      }
+    },
+    {
+      "week_start": "2025-01-06",
+      "product_id": "p2",
+      "ad_set_id": "g2",
+      "spend": 3600.0,
+      "impressions": 79996,
+      "clicks": 1757,
+      "orders": 45,
+      "delivered": 38,
+      "refused": 7,
+      "returned": 3,
+      "revenue": 19215.0,
+      "size_sales": {
+        "XL": 11,
+        "L": 14,
+        "M": 9,
+        "S": 11
       }
     },
     {
@@ -226,16 +229,16 @@
       "spend": 5400.0,
       "impressions": 119994,
       "clicks": 2639,
-      "orders": 9,
-      "delivered": 6,
-      "refused": 3,
-      "returned": 0,
-      "revenue": 2394.0,
+      "orders": 49,
+      "delivered": 40,
+      "refused": 9,
+      "returned": 2,
+      "revenue": 15162.0,
       "size_sales": {
-        "32": 5,
-        "36": 1,
-        "30": 2,
-        "34": 1
+        "36": 8,
+        "32": 18,
+        "30": 5,
+        "34": 18
       }
     },
     {
@@ -245,85 +248,830 @@
       "spend": 3600.0,
       "impressions": 79996,
       "clicks": 1757,
-      "orders": 5,
-      "delivered": 3,
-      "refused": 2,
-      "returned": 0,
-      "revenue": 1347.0,
+      "orders": 39,
+      "delivered": 31,
+      "refused": 8,
+      "returned": 3,
+      "revenue": 12572.0,
       "size_sales": {
-        "L": 2,
-        "M": 1,
+        "L": 9,
+        "S": 9,
+        "M": 21
+      }
+    },
+    {
+      "week_start": "2025-01-13",
+      "product_id": "p1",
+      "ad_set_id": "g1",
+      "spend": 5400.0,
+      "impressions": 119994,
+      "clicks": 2639,
+      "orders": 66,
+      "delivered": 57,
+      "refused": 9,
+      "returned": 3,
+      "revenue": 16146.0,
+      "size_sales": {
+        "XL": 15,
+        "L": 20,
+        "S": 11,
+        "M": 20
+      }
+    },
+    {
+      "week_start": "2025-01-13",
+      "product_id": "p2",
+      "ad_set_id": "g2",
+      "spend": 3600.0,
+      "impressions": 79996,
+      "clicks": 1757,
+      "orders": 39,
+      "delivered": 25,
+      "refused": 14,
+      "returned": 1,
+      "revenue": 13176.0,
+      "size_sales": {
+        "M": 13,
+        "S": 8,
+        "L": 11,
+        "XL": 7
+      }
+    },
+    {
+      "week_start": "2025-01-13",
+      "product_id": "p3",
+      "ad_set_id": "g3",
+      "spend": 5400.0,
+      "impressions": 119994,
+      "clicks": 2639,
+      "orders": 45,
+      "delivered": 38,
+      "refused": 7,
+      "returned": 0,
+      "revenue": 15162.0,
+      "size_sales": {
+        "32": 16,
+        "34": 21,
+        "30": 3,
+        "36": 5
+      }
+    },
+    {
+      "week_start": "2025-01-13",
+      "product_id": "p4",
+      "ad_set_id": "g4",
+      "spend": 3600.0,
+      "impressions": 79996,
+      "clicks": 1757,
+      "orders": 45,
+      "delivered": 34,
+      "refused": 11,
+      "returned": 2,
+      "revenue": 14368.0,
+      "size_sales": {
+        "L": 10,
+        "M": 18,
+        "S": 17
+      }
+    },
+    {
+      "week_start": "2025-01-20",
+      "product_id": "p1",
+      "ad_set_id": "g1",
+      "spend": 5400.0,
+      "impressions": 119994,
+      "clicks": 2639,
+      "orders": 49,
+      "delivered": 38,
+      "refused": 11,
+      "returned": 1,
+      "revenue": 11063.0,
+      "size_sales": {
+        "L": 15,
+        "M": 19,
+        "S": 5,
+        "XL": 10
+      }
+    },
+    {
+      "week_start": "2025-01-20",
+      "product_id": "p2",
+      "ad_set_id": "g2",
+      "spend": 3600.0,
+      "impressions": 79996,
+      "clicks": 1757,
+      "orders": 37,
+      "delivered": 31,
+      "refused": 6,
+      "returned": 1,
+      "revenue": 16470.0,
+      "size_sales": {
+        "L": 12,
+        "XL": 6,
+        "S": 7,
+        "M": 12
+      }
+    },
+    {
+      "week_start": "2025-01-20",
+      "product_id": "p3",
+      "ad_set_id": "g3",
+      "spend": 5400.0,
+      "impressions": 119994,
+      "clicks": 2639,
+      "orders": 38,
+      "delivered": 27,
+      "refused": 11,
+      "returned": 1,
+      "revenue": 10374.0,
+      "size_sales": {
+        "36": 8,
+        "32": 13,
+        "34": 9,
+        "30": 8
+      }
+    },
+    {
+      "week_start": "2025-01-20",
+      "product_id": "p4",
+      "ad_set_id": "g4",
+      "spend": 3600.0,
+      "impressions": 79996,
+      "clicks": 1757,
+      "orders": 42,
+      "delivered": 32,
+      "refused": 10,
+      "returned": 1,
+      "revenue": 13919.0,
+      "size_sales": {
+        "L": 14,
+        "M": 20,
+        "S": 8
+      }
+    },
+    {
+      "week_start": "2025-01-27",
+      "product_id": "p1",
+      "ad_set_id": "g1",
+      "spend": 5400.0,
+      "impressions": 119994,
+      "clicks": 2639,
+      "orders": 65,
+      "delivered": 53,
+      "refused": 12,
+      "returned": 3,
+      "revenue": 14950.0,
+      "size_sales": {
+        "S": 10,
+        "L": 27,
+        "M": 14,
+        "XL": 14
+      }
+    },
+    {
+      "week_start": "2025-01-27",
+      "product_id": "p2",
+      "ad_set_id": "g2",
+      "spend": 3600.0,
+      "impressions": 79996,
+      "clicks": 1757,
+      "orders": 52,
+      "delivered": 46,
+      "refused": 6,
+      "returned": 0,
+      "revenue": 25254.0,
+      "size_sales": {
+        "S": 11,
+        "M": 19,
+        "L": 15,
+        "XL": 7
+      }
+    },
+    {
+      "week_start": "2025-01-27",
+      "product_id": "p3",
+      "ad_set_id": "g3",
+      "spend": 5400.0,
+      "impressions": 119994,
+      "clicks": 2639,
+      "orders": 57,
+      "delivered": 48,
+      "refused": 9,
+      "returned": 4,
+      "revenue": 17556.0,
+      "size_sales": {
+        "32": 17,
+        "30": 13,
+        "34": 19,
+        "36": 8
+      }
+    },
+    {
+      "week_start": "2025-01-27",
+      "product_id": "p4",
+      "ad_set_id": "g4",
+      "spend": 3600.0,
+      "impressions": 79996,
+      "clicks": 1757,
+      "orders": 38,
+      "delivered": 29,
+      "refused": 9,
+      "returned": 1,
+      "revenue": 12572.0,
+      "size_sales": {
+        "S": 14,
+        "M": 9,
+        "L": 15
+      }
+    },
+    {
+      "week_start": "2025-02-03",
+      "product_id": "p1",
+      "ad_set_id": "g1",
+      "spend": 5400.0,
+      "impressions": 119994,
+      "clicks": 2639,
+      "orders": 68,
+      "delivered": 37,
+      "refused": 31,
+      "returned": 2,
+      "revenue": 10465.0,
+      "size_sales": {
+        "M": 29,
+        "S": 9,
+        "L": 21,
+        "XL": 9
+      }
+    },
+    {
+      "week_start": "2025-02-03",
+      "product_id": "p2",
+      "ad_set_id": "g2",
+      "spend": 3600.0,
+      "impressions": 79996,
+      "clicks": 1757,
+      "orders": 22,
+      "delivered": 15,
+      "refused": 7,
+      "returned": 0,
+      "revenue": 8235.0,
+      "size_sales": {
+        "L": 10,
+        "M": 7,
+        "XL": 3,
         "S": 2
       }
     },
     {
-      "week_start": "2025-01-13",
-      "product_id": "p2",
-      "ad_set_id": "g2",
-      "spend": 3600.0,
-      "impressions": 79996,
-      "clicks": 1757,
-      "orders": 3,
-      "delivered": 2,
-      "refused": 1,
-      "returned": 0,
-      "revenue": 1098.0,
-      "size_sales": {
-        "XL": 1,
-        "S": 1,
-        "L": 1
-      }
-    },
-    {
-      "week_start": "2025-01-13",
-      "product_id": "p1",
-      "ad_set_id": "g1",
-      "spend": 5400.0,
-      "impressions": 119994,
-      "clicks": 2639,
-      "orders": 2,
-      "delivered": 2,
-      "refused": 0,
-      "returned": 0,
-      "revenue": 598.0,
-      "size_sales": {
-        "L": 2
-      }
-    },
-    {
-      "week_start": "2025-01-13",
+      "week_start": "2025-02-03",
       "product_id": "p3",
       "ad_set_id": "g3",
       "spend": 5400.0,
       "impressions": 119994,
       "clicks": 2639,
-      "orders": 8,
-      "delivered": 5,
-      "refused": 3,
-      "returned": 1,
-      "revenue": 1995.0,
+      "orders": 54,
+      "delivered": 30,
+      "refused": 24,
+      "returned": 2,
+      "revenue": 11172.0,
       "size_sales": {
-        "34": 4,
-        "30": 1,
-        "32": 3
+        "34": 21,
+        "32": 21,
+        "36": 4,
+        "30": 8
       }
     },
     {
-      "week_start": "2025-01-13",
+      "week_start": "2025-02-03",
       "product_id": "p4",
       "ad_set_id": "g4",
       "spend": 3600.0,
       "impressions": 79996,
       "clicks": 1757,
-      "orders": 4,
-      "delivered": 2,
+      "orders": 35,
+      "delivered": 22,
+      "refused": 13,
+      "returned": 1,
+      "revenue": 9429.0,
+      "size_sales": {
+        "M": 14,
+        "L": 14,
+        "S": 7
+      }
+    },
+    {
+      "week_start": "2025-02-10",
+      "product_id": "p1",
+      "ad_set_id": "g1",
+      "spend": 5400.0,
+      "impressions": 119994,
+      "clicks": 2639,
+      "orders": 68,
+      "delivered": 40,
+      "refused": 28,
+      "returned": 1,
+      "revenue": 11661.0,
+      "size_sales": {
+        "XL": 14,
+        "M": 20,
+        "S": 16,
+        "L": 18
+      }
+    },
+    {
+      "week_start": "2025-02-10",
+      "product_id": "p2",
+      "ad_set_id": "g2",
+      "spend": 3600.0,
+      "impressions": 79996,
+      "clicks": 1757,
+      "orders": 25,
+      "delivered": 14,
+      "refused": 11,
+      "returned": 0,
+      "revenue": 7686.0,
+      "size_sales": {
+        "L": 7,
+        "XL": 5,
+        "M": 9,
+        "S": 4
+      }
+    },
+    {
+      "week_start": "2025-02-10",
+      "product_id": "p3",
+      "ad_set_id": "g3",
+      "spend": 5400.0,
+      "impressions": 119994,
+      "clicks": 2639,
+      "orders": 58,
+      "delivered": 37,
+      "refused": 21,
+      "returned": 2,
+      "revenue": 13965.0,
+      "size_sales": {
+        "30": 9,
+        "32": 15,
+        "34": 26,
+        "36": 8
+      }
+    },
+    {
+      "week_start": "2025-02-10",
+      "product_id": "p4",
+      "ad_set_id": "g4",
+      "spend": 3600.0,
+      "impressions": 79996,
+      "clicks": 1757,
+      "orders": 40,
+      "delivered": 21,
+      "refused": 19,
+      "returned": 3,
+      "revenue": 8082.0,
+      "size_sales": {
+        "M": 17,
+        "S": 14,
+        "L": 9
+      }
+    },
+    {
+      "week_start": "2025-02-17",
+      "product_id": "p1",
+      "ad_set_id": "g1",
+      "spend": 5400.0,
+      "impressions": 119994,
+      "clicks": 2639,
+      "orders": 40,
+      "delivered": 24,
+      "refused": 16,
+      "returned": 0,
+      "revenue": 7176.0,
+      "size_sales": {
+        "S": 8,
+        "L": 10,
+        "M": 12,
+        "XL": 10
+      }
+    },
+    {
+      "week_start": "2025-02-17",
+      "product_id": "p2",
+      "ad_set_id": "g2",
+      "spend": 3600.0,
+      "impressions": 79996,
+      "clicks": 1757,
+      "orders": 25,
+      "delivered": 16,
+      "refused": 9,
+      "returned": 1,
+      "revenue": 8235.0,
+      "size_sales": {
+        "M": 8,
+        "L": 7,
+        "XL": 3,
+        "S": 7
+      }
+    },
+    {
+      "week_start": "2025-02-17",
+      "product_id": "p3",
+      "ad_set_id": "g3",
+      "spend": 5400.0,
+      "impressions": 119994,
+      "clicks": 2639,
+      "orders": 37,
+      "delivered": 15,
+      "refused": 22,
+      "returned": 0,
+      "revenue": 5985.0,
+      "size_sales": {
+        "34": 14,
+        "36": 7,
+        "30": 6,
+        "32": 10
+      }
+    },
+    {
+      "week_start": "2025-02-17",
+      "product_id": "p4",
+      "ad_set_id": "g4",
+      "spend": 3600.0,
+      "impressions": 79996,
+      "clicks": 1757,
+      "orders": 32,
+      "delivered": 20,
+      "refused": 12,
+      "returned": 1,
+      "revenue": 8531.0,
+      "size_sales": {
+        "M": 10,
+        "S": 12,
+        "L": 10
+      }
+    },
+    {
+      "week_start": "2025-02-24",
+      "product_id": "p1",
+      "ad_set_id": "g1",
+      "spend": 5400.0,
+      "impressions": 119994,
+      "clicks": 2639,
+      "orders": 9,
+      "delivered": 5,
+      "refused": 4,
+      "returned": 0,
+      "revenue": 1495.0,
+      "size_sales": {
+        "S": 4,
+        "XL": 5
+      }
+    },
+    {
+      "week_start": "2025-02-24",
+      "product_id": "p2",
+      "ad_set_id": "g2",
+      "spend": 3600.0,
+      "impressions": 79996,
+      "clicks": 1757,
+      "orders": 28,
+      "delivered": 16,
+      "refused": 12,
+      "returned": 0,
+      "revenue": 8784.0,
+      "size_sales": {
+        "XL": 6,
+        "L": 7,
+        "S": 7,
+        "M": 8
+      }
+    },
+    {
+      "week_start": "2025-02-24",
+      "product_id": "p3",
+      "ad_set_id": "g3",
+      "spend": 5400.0,
+      "impressions": 119994,
+      "clicks": 2639,
+      "orders": 45,
+      "delivered": 23,
+      "refused": 22,
+      "returned": 0,
+      "revenue": 9177.0,
+      "size_sales": {
+        "32": 20,
+        "34": 14,
+        "30": 8,
+        "36": 3
+      }
+    },
+    {
+      "week_start": "2025-02-24",
+      "product_id": "p4",
+      "ad_set_id": "g4",
+      "spend": 3600.0,
+      "impressions": 79996,
+      "clicks": 1757,
+      "orders": 36,
+      "delivered": 17,
+      "refused": 19,
+      "returned": 0,
+      "revenue": 7633.0,
+      "size_sales": {
+        "L": 15,
+        "S": 8,
+        "M": 13
+      }
+    },
+    {
+      "week_start": "2025-03-03",
+      "product_id": "p1",
+      "ad_set_id": "g1",
+      "spend": 5400.0,
+      "impressions": 119994,
+      "clicks": 2639,
+      "orders": 10,
+      "delivered": 5,
+      "refused": 5,
+      "returned": 0,
+      "revenue": 1495.0,
+      "size_sales": {
+        "XL": 6,
+        "S": 4
+      }
+    },
+    {
+      "week_start": "2025-03-03",
+      "product_id": "p2",
+      "ad_set_id": "g2",
+      "spend": 3600.0,
+      "impressions": 79996,
+      "clicks": 1757,
+      "orders": 21,
+      "delivered": 13,
+      "refused": 8,
+      "returned": 0,
+      "revenue": 7137.0,
+      "size_sales": {
+        "M": 10,
+        "S": 1,
+        "L": 7,
+        "XL": 3
+      }
+    },
+    {
+      "week_start": "2025-03-03",
+      "product_id": "p3",
+      "ad_set_id": "g3",
+      "spend": 5400.0,
+      "impressions": 119994,
+      "clicks": 2639,
+      "orders": 40,
+      "delivered": 20,
+      "refused": 20,
+      "returned": 0,
+      "revenue": 7980.0,
+      "size_sales": {
+        "36": 10,
+        "34": 12,
+        "32": 16,
+        "30": 2
+      }
+    },
+    {
+      "week_start": "2025-03-03",
+      "product_id": "p4",
+      "ad_set_id": "g4",
+      "spend": 3600.0,
+      "impressions": 79996,
+      "clicks": 1757,
+      "orders": 30,
+      "delivered": 17,
+      "refused": 13,
+      "returned": 0,
+      "revenue": 8313.0,
+      "size_sales": {
+        "L": 12,
+        "M": 15,
+        "S": 3
+      }
+    },
+    {
+      "week_start": "2025-03-10",
+      "product_id": "p1",
+      "ad_set_id": "g1",
+      "spend": 5400.0,
+      "impressions": 119994,
+      "clicks": 2639,
+      "orders": 13,
+      "delivered": 11,
       "refused": 2,
       "returned": 0,
-      "revenue": 898.0,
+      "revenue": 3289.0,
       "size_sales": {
-        "L": 1,
-        "S": 1,
-        "M": 2
+        "S": 10,
+        "XL": 3
+      }
+    },
+    {
+      "week_start": "2025-03-10",
+      "product_id": "p2",
+      "ad_set_id": "g2",
+      "spend": 3600.0,
+      "impressions": 79996,
+      "clicks": 1757,
+      "orders": 33,
+      "delivered": 25,
+      "refused": 8,
+      "returned": 1,
+      "revenue": 13176.0,
+      "size_sales": {
+        "L": 14,
+        "M": 12,
+        "S": 3,
+        "XL": 4
+      }
+    },
+    {
+      "week_start": "2025-03-10",
+      "product_id": "p3",
+      "ad_set_id": "g3",
+      "spend": 5400.0,
+      "impressions": 119994,
+      "clicks": 2639,
+      "orders": 40,
+      "delivered": 31,
+      "refused": 9,
+      "returned": 2,
+      "revenue": 11571.0,
+      "size_sales": {
+        "32": 17,
+        "34": 13,
+        "30": 3,
+        "36": 7
+      }
+    },
+    {
+      "week_start": "2025-03-10",
+      "product_id": "p4",
+      "ad_set_id": "g4",
+      "spend": 3600.0,
+      "impressions": 79996,
+      "clicks": 1757,
+      "orders": 31,
+      "delivered": 27,
+      "refused": 4,
+      "returned": 3,
+      "revenue": 11736.0,
+      "size_sales": {
+        "L": 14,
+        "M": 14,
+        "S": 3
+      }
+    },
+    {
+      "week_start": "2025-03-17",
+      "product_id": "p1",
+      "ad_set_id": "g1",
+      "spend": 5400.0,
+      "impressions": 119994,
+      "clicks": 2639,
+      "orders": 16,
+      "delivered": 12,
+      "refused": 4,
+      "returned": 0,
+      "revenue": 3588.0,
+      "size_sales": {
+        "XL": 9,
+        "S": 7
+      }
+    },
+    {
+      "week_start": "2025-03-17",
+      "product_id": "p2",
+      "ad_set_id": "g2",
+      "spend": 3600.0,
+      "impressions": 79996,
+      "clicks": 1757,
+      "orders": 41,
+      "delivered": 33,
+      "refused": 8,
+      "returned": 4,
+      "revenue": 15921.0,
+      "size_sales": {
+        "L": 12,
+        "XL": 8,
+        "M": 16,
+        "S": 5
+      }
+    },
+    {
+      "week_start": "2025-03-17",
+      "product_id": "p3",
+      "ad_set_id": "g3",
+      "spend": 5400.0,
+      "impressions": 119994,
+      "clicks": 2639,
+      "orders": 25,
+      "delivered": 21,
+      "refused": 4,
+      "returned": 1,
+      "revenue": 7980.0,
+      "size_sales": {
+        "34": 7,
+        "32": 12,
+        "36": 2,
+        "30": 4
+      }
+    },
+    {
+      "week_start": "2025-03-17",
+      "product_id": "p4",
+      "ad_set_id": "g4",
+      "spend": 3600.0,
+      "impressions": 79996,
+      "clicks": 1757,
+      "orders": 27,
+      "delivered": 23,
+      "refused": 4,
+      "returned": 0,
+      "revenue": 11247.0,
+      "size_sales": {
+        "M": 9,
+        "L": 10,
+        "S": 8
+      }
+    },
+    {
+      "week_start": "2025-03-24",
+      "product_id": "p1",
+      "ad_set_id": "g1",
+      "spend": 5400.0,
+      "impressions": 119994,
+      "clicks": 2639,
+      "orders": 15,
+      "delivered": 11,
+      "refused": 4,
+      "returned": 0,
+      "revenue": 3289.0,
+      "size_sales": {
+        "S": 10,
+        "XL": 5
+      }
+    },
+    {
+      "week_start": "2025-03-24",
+      "product_id": "p2",
+      "ad_set_id": "g2",
+      "spend": 3600.0,
+      "impressions": 79996,
+      "clicks": 1757,
+      "orders": 39,
+      "delivered": 34,
+      "refused": 5,
+      "returned": 2,
+      "revenue": 17568.0,
+      "size_sales": {
+        "XL": 7,
+        "M": 16,
+        "S": 9,
+        "L": 7
+      }
+    },
+    {
+      "week_start": "2025-03-24",
+      "product_id": "p3",
+      "ad_set_id": "g3",
+      "spend": 5400.0,
+      "impressions": 119994,
+      "clicks": 2639,
+      "orders": 58,
+      "delivered": 44,
+      "refused": 14,
+      "returned": 1,
+      "revenue": 17157.0,
+      "size_sales": {
+        "32": 19,
+        "30": 10,
+        "36": 14,
+        "34": 15
+      }
+    },
+    {
+      "week_start": "2025-03-24",
+      "product_id": "p4",
+      "ad_set_id": "g4",
+      "spend": 3600.0,
+      "impressions": 79996,
+      "clicks": 1757,
+      "orders": 41,
+      "delivered": 31,
+      "refused": 10,
+      "returned": 2,
+      "revenue": 14181.0,
+      "size_sales": {
+        "M": 22,
+        "S": 12,
+        "L": 7
       }
     }
   ],

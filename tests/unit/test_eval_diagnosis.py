@@ -466,7 +466,26 @@ def test_invalid_proxy_cause_mappings_are_rejected(bad_map: dict, expected_fragm
         eval_diagnosis.map_d0_proxy_ids(["reject_rate_up"], proxy_map=bad_map)
 
 
-def test_d0_taxonomy_summary_separates_symptoms_from_root_causes() -> None:
+def test_case_snapshot_exposes_profit_and_cash(monkeypatch: pytest.MonkeyPatch) -> None:
+    from agents.tools.or_tools import plan_week
+
+    monkeypatch.setenv("COD_ENGINE_ESTIMATE_FAST", "1")
+    state = eval_diagnosis.build_case_snapshot(eval_diagnosis.CONTROL_CASE_ID, 42, 6)
+    metrics, notes = metrics_summary_with_notes(state)
+    assert notes == {}
+    assert metrics["cash_collected"] == pytest.approx(state["cash_available"], abs=0.01)
+    assert plan_week(state, engine="a")["allocations"]
+
+
+def test_d0_taxonomy_summary_separates_symptoms_from_root_causes(monkeypatch: pytest.MonkeyPatch) -> None:
+    build = eval_diagnosis.build_case_snapshot
+
+    def with_symptom(*args):
+        state = build(*args)
+        state["summary"]["reject_rate"] = 0.5
+        return state
+
+    monkeypatch.setattr(eval_diagnosis, "build_case_snapshot", with_symptom)
     report = eval_diagnosis.run_mock_evaluation(seeds=[42], modes=["d0"])
     d0_m = report["metrics_by_mode"]["d0"]
     assert d0_m["prediction_kind"] == "symptom_signals_only"

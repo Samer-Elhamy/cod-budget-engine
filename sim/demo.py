@@ -72,11 +72,7 @@ def demo_store(seed: int = 42, weeks: int = 12) -> dict[str, Any]:
         "ad_sets": [
             {
                 **g,
-                "spend_last_week": sum(
-                    r["spend"]
-                    for r in history
-                    if r["ad_set_id"] == g["id"] and r["week_start"] == history[-1]["week_start"]
-                )
+                "spend_last_week": runtime.prev_budgets.get(g["id"], 0.0)
                 or g.get("spend_last_week", 0.0),
             }
             for g in layout["ad_sets"]

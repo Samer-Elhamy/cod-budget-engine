@@ -22,30 +22,40 @@ class SimConfig:
     attribution_coverage: float = 0.78
     g_max: float = 2.5
     size_stockout_penalty: float = 0.35
+    # Impressions and clicks are reporting metrics only; orders come from the
+    # saturating demand curve.
     impression_cpm_egp: float = 45.0
     ctr: float = 0.022
-    cvr_base: float = 0.018
+    cvr_base: float = 0.018  # kept for config compatibility; unused
+    post_delivery_return_rate: float = 0.04
+    # Restock every size to its opening level at the start of each week.
+    replenish_inventory: bool = True
     active_cause_ids: list[str] = field(default_factory=list)
     sealed_cause_ids: list[str] = field(default_factory=list)
 
 
 def default_true_params() -> dict[str, dict[str, float]]:
-    """Ground-truth per-product simulator parameters (oracle / reference)."""
+    """Ground-truth per-product simulator parameters (oracle / reference).
+
+    All parameters use the weekly time step of ``docs/math-model.md``:
+    ``a`` and ``b`` are orders per week, ``kappa`` is EGP of weekly adstock,
+    ``lam`` is weekly adstock carry-over, and ``kappa_r`` is EGP per week.
+    """
     base = {
-        "a": 12.0,
-        "b": 3.0,
-        "kappa": 800.0,
-        "lam": 0.55,
-        "r0": 0.12,
-        "rho": 0.18,
-        "kappa_r": 1200.0,
+        "a": 70.0,
+        "b": 8.0,
+        "kappa": 6000.0,
+        "lam": 0.3,
+        "r0": 0.14,
+        "rho": 0.10,
+        "kappa_r": 5000.0,
         "eps": 1.35,
     }
     variants = {
-        "p1": {**base, "a": 14.0, "b": 2.5, "kappa": 900.0},
-        "p2": {**base, "a": 10.0, "b": 4.0, "kappa": 700.0, "eps": 1.5},
-        "p3": {**base, "a": 11.0, "b": 3.5, "kappa": 850.0, "r0": 0.14},
-        "p4": {**base, "a": 9.0, "b": 5.0, "kappa": 650.0},
+        "p1": {**base, "a": 80.0, "b": 8.0, "kappa": 7000.0},
+        "p2": {**base, "a": 55.0, "b": 7.0, "kappa": 5500.0, "eps": 1.5},
+        "p3": {**base, "a": 65.0, "b": 8.0, "kappa": 6500.0, "r0": 0.15},
+        "p4": {**base, "a": 55.0, "b": 9.0, "kappa": 5000.0},
     }
     return variants
 
