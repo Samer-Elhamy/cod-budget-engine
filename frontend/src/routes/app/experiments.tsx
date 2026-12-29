@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/table"
 import { useLanguage } from "@/i18n/LanguageProvider"
 
-export const Route = createFileRoute("/app/experiments")({
+const EXPERIMENTS_EN: Record<string, { name: string; result: string }> = {\n  H1: { name: "MILP outperforms equal allocation", result: "Profit improved by 7.2%." },\n  H2: { name: "A2 vs. MILP without additional demand", result: "MILP performed better by a 0.06 margin." },\n  H3: { name: "MILP non-inferiority (M=0.05)", result: "Statistical non-inferiority was established." },\n  H4: { name: "S+ vs. D0 diagnosis team", result: "Causal diagnosis quality improved at a higher cost." },\n}\n\nexport const Route = createFileRoute("/app/experiments")({
   component: ExperimentsPage,
 })
 
@@ -56,7 +56,7 @@ function ExperimentsPage() {
               {data.hypotheses.map((hypothesis) => (
                 <TableRow key={hypothesis.id}>
                   <TableCell><span dir="ltr">{hypothesis.id}</span>: {hypothesis.name}</TableCell>
-                  <TableCell>{hypothesis.result_ar}</TableCell>
+                  <TableCell>{language === "ar" ? hypothesis.result_ar : (EXPERIMENTS_EN[hypothesis.id]?.result ?? "No English summary is available.")}</TableCell>
                   <TableCell dir="ltr">{hypothesis.winner ?? "—"}</TableCell>
                 </TableRow>
               ))}
