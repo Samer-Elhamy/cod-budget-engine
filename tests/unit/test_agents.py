@@ -16,6 +16,8 @@ def test_d0_diagnosis():
     assert d["causes_ranked"]
     assert d["tokens"]["in"] == 0
     assert d["cost_usd"] == 0.0
+    assert d["recommendation_en"]
+    assert all(cause.get("evidence_en") for cause in d["causes_ranked"])
 
 
 def test_s_mode_team_fake():
@@ -138,6 +140,7 @@ def test_creative_forwards_confirmed_discounts_and_customer_constraints(monkeypa
     assert captured["tool_results"][0]["selected_discounts"] == discounts
     assert captured["tool_results"][0]["customer_constraints"] == constraints
     assert result["angles"] == ["زاوية متوافقة"]
+    assert result["angles_en"] == []
 
 
 def test_creative_uses_empty_context_without_inventing_data(monkeypatch):
