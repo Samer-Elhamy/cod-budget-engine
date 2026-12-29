@@ -11,6 +11,7 @@ import {
 } from "lucide-react"
 import useAuth from "@/hooks/useAuth"
 import { cn } from "@/lib/utils"
+import { useLanguage } from "@/i18n/LanguageProvider"
 import {
   Sidebar,
   SidebarContent,
@@ -25,10 +26,10 @@ import {
 import { Button } from "@/components/ui/button"
 import { StoreSwitcher } from "./StoreSwitcher"
 import { useStoreContext } from "./StoreContext"
-import { useLanguage } from "@/i18n/LanguageProvider"
 
 export default function CodAppSidebar() {
-  const { t, direction } = useLanguage()\n  const { storeId } = useStoreContext()
+  const { t, direction } = useLanguage()
+  const { storeId } = useStoreContext()
   const { user, logout } = useAuth()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const base = `/app/stores/${storeId}`
@@ -69,10 +70,7 @@ export default function CodAppSidebar() {
           <SidebarMenu>
             {items.map((item) => (
               <SidebarMenuItem key={item.to}>
-                <SidebarMenuButton
-                  asChild
-                  isActive={pathname.startsWith(item.to)}
-                >
+                <SidebarMenuButton asChild isActive={pathname.startsWith(item.to)}>
                   <Link to={item.to}>
                     <item.icon className="size-4" />
                     <span>{item.label}</span>
@@ -84,16 +82,16 @@ export default function CodAppSidebar() {
         </SidebarGroup>
       </SidebarContent>
       <SidebarFooter className="border-t border-sidebar-border p-4">
-        <p className="text-sm text-muted-foreground truncate">
+        <p className="truncate text-sm text-muted-foreground">
           {user?.full_name ?? user?.email}
         </p>
         <Button
           variant="outline"
           size="sm"
-          className="w-full mt-2"
+          className="mt-2 w-full"
           onClick={logout}
         >
-          تسجيل الخروج
+          {t("nav.logout")}
         </Button>
       </SidebarFooter>
     </Sidebar>
