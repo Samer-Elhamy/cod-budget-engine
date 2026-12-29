@@ -49,7 +49,7 @@ Both must be HTTPS origins without a path. `API_BASE_URL` must match Netlify's `
 
 After a successful CI run on `main`, the Playwright smoke test opens the production frontend and calls the Render `/api/v1/health` endpoint from the browser. This verifies the public frontend, API health, and browser CORS connection without logging into a demo account or changing production data. The scheduled and manual smoke runs use the same production endpoints.
 
-If either GitHub variable is missing, the smoke workflow fails with a direct configuration error instead of silently testing the local mock app.
+If either GitHub variable is missing, the workflow records a warning and skips the live smoke test. It never falls back to the local mock app. Once both origins are configured, the next successful main CI run (or a manual Smoke E2E run) performs the browser-to-API check.
 
 ## Docker Compose (local / VPS)
 
