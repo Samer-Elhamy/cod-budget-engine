@@ -21,12 +21,7 @@ services:
         fromDatabase:
           name: cod-budget-db
           property: user
-      - key: CELERY_BROKER_URL
-        fromService:
-          name: cod-budget-redis
-          type: keyvalue
-          property: connectionString
-      - key: CELERY_RESULT_BACKEND
+      - key: REDIS_URL
         fromService:
           name: cod-budget-redis
           type: keyvalue
@@ -62,7 +57,7 @@ services:
     runtime: docker
     dockerfilePath: deploy/backend.Dockerfile
     dockerCommand: celery -A backend.app.worker worker -l info
-    plan: starter
+    plan: 0.5c-512mb
     branch: main
     autoDeployTrigger: checksPass
     envVars:
@@ -74,12 +69,7 @@ services:
         fromDatabase:
           name: cod-budget-db
           property: user
-      - key: CELERY_BROKER_URL
-        fromService:
-          name: cod-budget-redis
-          type: keyvalue
-          property: connectionString
-      - key: CELERY_RESULT_BACKEND
+      - key: REDIS_URL
         fromService:
           name: cod-budget-redis
           type: keyvalue
@@ -144,12 +134,7 @@ services:
         fromDatabase:
           name: cod-budget-db
           property: user
-      - key: CELERY_BROKER_URL
-        fromService:
-          name: cod-budget-redis
-          type: keyvalue
-          property: connectionString
-      - key: CELERY_RESULT_BACKEND
+      - key: REDIS_URL
         fromService:
           name: cod-budget-redis
           type: keyvalue
