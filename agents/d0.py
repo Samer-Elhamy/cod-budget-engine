@@ -6,6 +6,14 @@ from typing import Any
 
 from agents.tools.or_tools import metrics_summary
 
+CAUSE_EVIDENCE_EN = {
+    "reject_rate_up": "The delivery refusal rate is elevated compared with the baseline.",
+    "profit_drop": "Weekly profit has declined compared with the previous week.",
+    "low_roas": "Return on ad spend is below the target threshold.",
+    "cash_pressure": "The available cash position indicates cash-flow pressure.",
+    "unknown": "The available metrics do not show a strong signal. Review the source data.",
+}
+
 
 def _rule_reject(summary: dict[str, Any]) -> tuple[str, float, str] | None:
     rr = summary.get("reject_rate")
@@ -45,15 +53,18 @@ def diagnose(question: str, state: dict[str, Any]) -> dict[str, Any]:
         r = fn(summary)
         if r:
             cid, prob, ev = r
-            hits.append({"cause_id": cid, "prob": round(prob, 3), "evidence_ar": ev})
+            hits.append({"cause_id": cid, "prob": round(prob, 3), "evidence_ar": ev, "evidence_en": CAUSE_EVIDENCE_EN.get(cid, CAUSE_EVIDENCE_EN["unknown"])})
     hits.sort(key=lambda x: -x["prob"])
     if not hits:
-        hits = [{"cause_id": "unknown", "prob": 0.4, "evidence_ar": "لا إشارة قوية في القواعد؛ راجع البيانات"}]
+        hits = [{"cause_id": "unknown", "prob": 0.4, "evidence_ar": "لا إشارة قوية في القواعد؛ راجع البيانات", "evidence_en": CAUSE_EVIDENCE_EN["unknown"]}]
     rec = "راجع مؤشرات الأسبوع وطبّق خطة المحرك بعد التحقق من القيود."
+    rec_en = "Review the weekly metrics and apply the engine plan only after validating all constraints."
     if hits[0]["cause_id"] == "reject_rate_up":
         rec = "خفّض الصرف على المجموعات ذات الرفض المرتفع وراجع الكريتيف والمقاسات."
+        rec_en = "Reduce spend on ad sets with high refusal rates, then review the creative and available sizes."
     return {
         "causes_ranked": hits[:5],
         "recommendation_ar": rec,
+        "recommendation_en": rec_en,
         "numbers_from_code": summary,
     }
