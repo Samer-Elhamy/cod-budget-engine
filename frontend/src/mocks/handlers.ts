@@ -81,11 +81,13 @@ export const handlers = [
               row: 3,
               column: "phone",
               message_ar: "رقم الهاتف غير صالح — يجب أن يبدأ بـ 01",
+              message_en: "The phone number is invalid. It must start with 01.",
             },
             {
               row: 5,
               column: "sku",
               message_ar: "رمز المنتج مفقود",
+              message_en: "Product SKU is missing.",
             },
           ],
         }
