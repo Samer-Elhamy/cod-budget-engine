@@ -155,6 +155,11 @@ def simulate_week(
                 g,
             )
             demand *= weekly_change_penalty
+            core_oos = any(
+                pr.inventory.get(size, 0) <= 0 for size in meta.get("core_sizes", [])
+            )
+            if core_oos:
+                demand *= 1.0 - config.size_stockout_penalty
 
             ctr_mult = float(p_mod.get("ctr_mult", 1.0))
             cvr_mult = float(p_mod.get("cvr_mult", 1.0))
@@ -182,9 +187,6 @@ def simulate_week(
                 x_tilde * config.days_per_week,
             )
 
-            core_oos = any(
-                pr.inventory.get(s, 0) <= 0 for s in meta.get("core_sizes", [])
-            )
             for _ in range(orders):
                 sz = rng.choice(sizes, p=w)
                 if pr.inventory.get(sz, 0) <= 0:
@@ -217,6 +219,8 @@ def simulate_week(
             margin_unit = (1.0 - r_t) * (p_eff * (1.0 - phi) - c) - h - r_t * k
             day_profit = margin_unit * delivered - x_tilde
             weekly_profit += day_profit
+            total_orders += orders
+            total_refused += refused
 
             ad_set_id = next(
                 (
