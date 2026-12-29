@@ -1,7 +1,7 @@
 import { Monitor, Moon, Sun } from "lucide-react"
 
 import { type Theme, useTheme } from "@/components/theme-provider"
-import { Button } from "@/components/ui/button"
+import { Button } from "@/components/ui/button"\nimport { useLanguage } from "@/i18n/LanguageProvider"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -73,7 +73,7 @@ export const Appearance = () => {
     <div className="flex items-center justify-center">
       <DropdownMenu modal={false}>
         <DropdownMenuTrigger asChild>
-          <Button data-testid="theme-button" variant="outline" size="icon">
+          <Button data-testid="theme-button" variant="outline" size="icon" aria-label={t("appearance.title")} title={t("appearance.title")}>
             <Sun className="h-[1.2rem] w-[1.2rem] rotate-0 scale-100 transition-all dark:-rotate-90 dark:scale-0" />
             <Moon className="absolute h-[1.2rem] w-[1.2rem] rotate-90 scale-0 transition-all dark:rotate-0 dark:scale-100" />
             <span className="sr-only">Toggle theme</span>
