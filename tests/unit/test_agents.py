@@ -169,16 +169,22 @@ def test_creative_preserves_both_language_variants(monkeypatch):
         return {
             "angles_ar": ["زاوية إعلانية"],
             "angles_en": ["A product-focused creative angle."],
-            "offers_ar": ["العرض المعتمد"],
-            "offers_en": ["The approved offer."],
+            "offers_ar": [{"product_id": "p1", "discount": 0.1}],
+            "offers_en": [{"product_id": "p1", "discount": 0.1}],
         }, {
             "cost_usd": 0.0, "tokens_in": 0, "tokens_out": 0,
             "cached": False, "model": "test",
         }
 
     monkeypatch.setattr(agents, "run_agent_step", fake_run_agent_step)
-    result = agents.creative("اكتب زاوية", {}, tenant_id="tenant-1")
+    state = {"products": [{"id": "p1", "name": "تيشيرت قطن", "discount_options": [0, 0.1]}]}
+    result = agents.creative(
+        "اكتب زاوية",
+        state,
+        tenant_id="tenant-1",
+        selected_discounts=[{"product_id": "p1", "discount": 0.1}],
+    )
     assert result["angles_ar"] == ["زاوية إعلانية"]
     assert result["angles_en"] == ["A product-focused creative angle."]
-    assert result["offers_ar"] == ["العرض المعتمد"]
-    assert result["offers_en"] == ["The approved offer."]
+    assert result["offers_ar"] == [{"product_id": "p1", "discount": 0.1}]
+    assert result["offers_en"] == [{"product_id": "p1", "discount": 0.1}]
