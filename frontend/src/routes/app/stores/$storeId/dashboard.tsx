@@ -32,6 +32,8 @@ function DashboardPage() {
 
   if (isLoading || !data) return <p className="text-muted-foreground">{t("common.loading")}</p>
 
+  const hasWeeklyProfit = data.weekly.some((point) => point.profit !== null)
+
   return (
     <div className="space-y-6" dir={direction}>
       <h1 className="text-2xl font-bold">{t("dashboard.title")}</h1>
@@ -52,10 +54,17 @@ function DashboardPage() {
               <YAxis />
               <Tooltip />
               <Legend />
-              <Line type="monotone" dataKey="profit" name={t("dashboard.profit")} stroke="#0d9488" strokeWidth={2} />
+              {hasWeeklyProfit && <Line type="monotone" dataKey="profit" name={t("dashboard.profit")} stroke="#0d9488" strokeWidth={2} />}
               <Line type="monotone" dataKey="ad_spend" name={t("dashboard.adSpend")} stroke="#f59e0b" />
             </LineChart>
           </ResponsiveContainer>
+          {!hasWeeklyProfit && (
+            <p className="mt-2 text-xs text-muted-foreground">
+              {language === "ar"
+                ? "لا تتوفر بيانات ربح أسبوعية موثوقة في البيانات المستوردة."
+                : "Verified weekly profit data is not available in the imported records."}
+            </p>
+          )}
         </CardContent>
       </Card>
 
