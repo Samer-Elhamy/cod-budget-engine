@@ -86,7 +86,7 @@ def creative(
 ) -> dict:
     g = guard.check(brief)
     if not g["safe"]:
-        return {"angles": [], "offers": [], "trace": [], "cost": 0.0, "blocked": True}
+        return {"angles": [], "offers": [], "angles_ar": [], "angles_en": [], "offers_ar": [], "offers_en": [], "trace": [], "cost": 0.0, "blocked": True}
     tool_results: list[dict] = [
         {
             "source": "persisted_store_context",
@@ -96,7 +96,9 @@ def creative(
                 "Use only supplied discounts. Treat customer constraints as binding only "
                 "when their status is approved; pending or rejected constraints are context, "
                 "not active restrictions. Do not invent missing values. Empty arrays mean "
-                "there is no confirmed data for that category."
+                "there is no confirmed data for that category. Return every angle and offer "
+                "in BOTH Arabic and English using angles_ar, angles_en, offers_ar, and offers_en. "
+                "Keep the meaning and factual claims identical in both languages."
             ),
         }
     ]
@@ -108,9 +110,15 @@ def creative(
         tenant_id,
         "creative.txt",
     )
+    angles_ar = out.get("angles_ar") or out.get("angles") or []
+    offers_ar = out.get("offers_ar") or out.get("offers") or []
     return {
-        "angles": out.get("angles", []),
-        "offers": out.get("offers", []),
+        "angles": angles_ar,
+        "offers": offers_ar,
+        "angles_ar": angles_ar,
+        "angles_en": out.get("angles_en") or [],
+        "offers_ar": offers_ar,
+        "offers_en": out.get("offers_en") or [],
         "trace": [trace],
         "cost": float(trace.get("cost_usd", 0.0)),
         "blocked": False,
