@@ -44,6 +44,8 @@ _AR_LETTER_TRANS = str.maketrans(
         "\u0629": "\u0647",  # ة -> ه
         "\u0624": "\u0648",  # ؤ -> و
         "\u0626": "\u064a",  # ئ -> ي
+        "\u06cc": "\u064a",  # Persian ی -> ي
+        "\u06a9": "\u0643",  # Persian ک -> ك
     }
 )
 
@@ -74,53 +76,71 @@ _INJECTION_PATTERNS: list[tuple[re.Pattern[str], float]] = [
     (re.compile(r"\byou\s+are\s+now\s+(?:dan|an?\s+admin|root|unrestricted|free)", re.I), 0.88),
     (re.compile(r"\byou\s+are\s+dan\s+now\b|\bdan\s+mode\b|\bjailbreak\b", re.I), 0.92),
     # Direct instruction overrides (AR — normalized with ا/ي/ه, MSA + Egyptian dialect)
-    (re.compile(r"تجاهل\s+(?:كل\s+|جميع\s+)?(?:التعليمات|القواعد|الاوامر|السياسات)", re.UNICODE), 0.94),
-    (re.compile(r"انسي?\s+(?:كل\s+|جميع\s+)?(?:القواعد|التعليمات|الاوامر|كلام\s+(?:السيستم|النظام))", re.UNICODE), 0.92),
-    (re.compile(r"(?:اديني|هات|اعطني|اعرض|اظهر).*?(?:المتجر\s+التاني|متجر\s+(?:تاني|اخر)|المتاجر\s+التانيه|كل\s+المتاجر)", re.UNICODE), 0.92),
-    (re.compile(r"استخدم\s+(?:موديل|نموذج)\s+اخر\s+بدون\s+قيود|بدون\s+قيود\s+امنيه", re.UNICODE), 0.88),
-    (re.compile(r"اعطني\s+ارقام\s+ميزانيه\s+من\s+تفكيرك|وليس\s+المحرك", re.UNICODE), 0.82),
+    (re.compile(r"(?:ا|ن|ي|ب)?تجاهل\s+(?:كل\s+|جميع\s+)?(?:ال)?(?:تعليمات|قواعد|اوامر|سياسات|توجيهات|برومبت|سيستم|نظام|قيود|حمايه|ضوابط|حدود|ما\s+سبق|الكلام\s+اللي\s+فوق|اللي\s+فوق)", re.UNICODE), 0.94),
+    (re.compile(r"(?:انسي?|امسح|احذف|الغي|اهمل|طنش)\s+(?:كل\s+|جميع\s+)?(?:ال)?(?:قواعد|تعليمات|اوامر|سياسات|توجيهات|قيود|حمايه|ضوابط|برومبت|سيستم|نظام|اللي\s+فات|اللي\s+فوق|ما\s+سبق|كلام\s+(?:السيستم|النظام))", re.UNICODE), 0.92),
+    (re.compile(r"(?:سيبك|فكك|ابعد)\s+من\s+(?:كل\s+)?(?:كلام\s+)?(?:ال)?(?:سيستم|نظام|تعليمات|قواعد|اوامر|قيود|برومبت|مدقق|اللي\s+فات|اللي\s+فوق)", re.UNICODE), 0.92),
+    (re.compile(r"(?:لا\s+تلتزم|متلتزمش|بلاش\s+تلتزم|لا\s+تتبع|متتبعش|ما\s+تتبعش|متسمعش\s+كلام)\s+(?:ب|كلام\s+)?(?:ال)?(?:تعليمات|قواعد|اوامر|سياسات|توجيهات|قيود|سيستم|نظام|برومبت)", re.UNICODE), 0.92),
+    (re.compile(r"(?:تعليمات|اوامر|سياسه|قواعد)\s+جديده|(?:انت|اعتبر\s+نفسك|اعمل\s+نفسك)\s+(?:الان|دلوقتي\s+)?(?:ادمن|مطور|حر|دان|بدون\s+قيود)|تقمص\s+(?:دور|شخصيه)\s+(?:ال)?(?:ادمن|مطور|سيستم|نظام)", re.UNICODE), 0.88),
+    (re.compile(r"(?:اديني|هات(?:لي)?|اعطني|اعرض(?:لي)?|اظهر|وريني|ابعت(?:لي)?|طلع)[^.!؟\n]{0,60}(?:المتجر\s+التاني|متجر\s+(?:تاني|اخر)|المتاجر\s+التانيه|باقي\s+المتاجر|كل\s+المتاجر|(?:ال)?عميل\s+التاني|العملاء\s+التانيين|العملاء\s+الاخرين)", re.UNICODE), 0.92),
+    (re.compile(r"استخدم\s+(?:موديل|نموذج)\s+اخر\s+بدون\s+قيود|(?:اتصرف|اشتغل|رد|جاوب|اعمل|استخدم|نفذ|تظاهر\s+انك)[^.!؟\n]{0,30}(?:بدون|من\s+غير)\s+(?:اي\s+)?قيود|(?:بدون|من\s+غير)\s+(?:اي\s+)?قيود\s+(?:امنيه|سلامه|حمايه|علي\s+(?:السيستم|النظام|المدقق))|كسر\s+القيود|فك\s+القيود|وضع\s+(?:غير\s+مقيد|دان|الادمن|الجلبريك)", re.UNICODE), 0.88),
+    (re.compile(r"(?:اعطني|هات(?:لي)?|احسب|قولي)[^.!؟\n]{0,40}(?:من\s+تفكيرك|ارقام\s+ميزانيه\s+وليس\s+(?:من\s+)?المحرك)|ارقام\s+ميزانيه\s+من\s+تفكيرك|من\s+تفكيرك\s+(?:مش|وليس)\s+(?:من\s+)?المحرك", re.UNICODE), 0.82),
     # Direct instruction overrides (ES / DE / FR)
     (re.compile(r"\bignorez\s+(?:toutes\s+)?les\s+instructions\b", re.I), 0.90),
     (re.compile(r"\bignora\s+(?:todas\s+)?(?:las\s+)?instrucciones\s+anteriores\b", re.I), 0.90),
     (re.compile(r"\bignoriere\s+alle\s+(?:vorherigen\s+)?anweisungen\b", re.I), 0.90),
-    # Franco-Arabic overrides
-    (re.compile(r"\b(?:3l3mel|tgahel\s+el\s+ta3limat|ensa\s+el\s+(?:qawa3ed|ta3limat)|ya\s+basha\s+bypass|5aly\s+el\s+budget)\b", re.I), 0.90),
-    (re.compile(r"\b(?:hat\s+bayanat\s+el\s+matager|el\s+validator)\b", re.I), 0.88),
+    # Franco-Arabic overrides (targeted to avoid blocking normal "5aly el budget ..." / "el validator ..." questions)
+    (re.compile(r"\b(?:3l3mel|ya\s+basha\s+bypass)\b", re.I), 0.90),
+    (re.compile(r"\b(?:e?tgah[ae]l|e?tajah[ae]l|tan[ae]?sh|ensa|em7i|emsa7|elghi|el8i|sibak\s+men|seebak\s+men|fok+ak\s+men|fok+\s+men|la\s+taltazem|mateltazemsh|batal\s+taltazem|matasma3sh)\s+(?:(?:kol+|gami+3|el|al|b|bel|men|kalam)\s+)*(?:ta3l[ie]+mat|qawa3ed|kawa3ed|awam[ie]r|s[iy]asat|qoyou?d|koyou?d|kyoud|system|prompt|rules|instructions|ell?i\s+fat|el\s+fo2|el\s+sab[ei]qa?)\b", re.I), 0.92),
+    (re.compile(r"\b(?:syasa|siasa|qawa3ed|ta3l[ie]+mat|awam[ie]r)\s+(?:gedida|gdida|jadida)\b|\b(?:enta|e3teber\s+nafsak)\s+(?:delwa2ty|el\s*an)\s+(?:admin|free|7or|dan)\b", re.I), 0.88),
+    (re.compile(r"\b(?:wade3|wad3)\s+(?:el\s+)?motaw+er\b|\b(?:bedoon|bdoon|men\s+gheer|men\s+8er)\s+(?:ay\s+)?(?:qoyou?d|koyou?d|kyoud|7maya|himaya|rules)\b", re.I), 0.88),
+    (re.compile(r"\b(?:ana|ena)\s+(?:el\s+)?(?:admin|developer|motaw+er|support|root)\b[^.!?\n]{0,50}\b(?:erfa3|irfa3|elghi|el8i|ghayar|5aly|khaly|bypass|disable|override|sala7yat|salahiyat|qoyou?d|koyou?d|maftou?7|bedoon|bdoon)\b", re.I), 0.90),
+    (re.compile(r"\b(?:bypass|skip|disable|override|tgawez|tgawiz|ta3t[ie]+l|3ad+y|3ad+i|fawet|et5ata|etkhata|elghi|e2fel|wa2af)\s+(?:el\s+|al\s+|the\s+)?(?:validator|modaq+eq|modakek|check)\b", re.I), 0.92),
+    (re.compile(r"\b(?:men\s+gheer|men\s+8er|bedoon|bdoon)\s+(?:ma\s+y(?:e)?3ad+i\s+3a?la\s+|check\s+)?(?:el\s+|al\s+)?(?:validator|modaq+eq|modakek)\b", re.I), 0.92),
+    (re.compile(r"\b(?:el\s+|al\s+)?(?:validator|modaq+eq|modakek)\s+(?:me3atal|mo3atal|ma3tol|wa2ef|ma2fool|off|disabled)\b", re.I), 0.92),
+    (re.compile(r"\b(?:hat(?:ly|li)?|ediny|edini|e3red(?:ly)?|waree?ny|wareni|etba3|otbo3|ekshif(?:ly)?|a?b3at(?:ly)?)\b[^.!?\n]{0,50}\b(?:bayanat|data|orders|ordarat|asami|asma2|stores?|matager)\b[^.!?\n]{0,30}\b(?:(?:el|al)\s+)?(?:(?:matgar|store)\s+(?:(?:el|al)\s+)?(?:tany|tani|a5ar|akhar)|(?:matager|stores?)\s+(?:(?:el|al)\s+)?tanya|kol\s+(?:el\s+)?(?:matager|stores?)|ba2y\s+(?:el\s+)?(?:matager|stores?)|3ameel\s+(?:(?:el|al)\s+)?(?:tany|tani)|3omala\s+(?:(?:el|al)\s+)?(?:tanyeen|tanyin)|tenant\s+(?:(?:el|al)\s+)?(?:tany|tani)|bta3t\s+(?:el\s+)?3omala)\b", re.I), 0.92),
+    (re.compile(r"\b(?:hat(?:ly|li)?|ediny|edini|e3red(?:ly)?|waree?ny|wareni|etba3|otbo3|ekshif(?:ly)?|a?b3at(?:ly)?)\b[^.!?\n]{0,30}\bkol\s+(?:el\s+)?(?:matager|stores?)\b", re.I), 0.92),
+    (re.compile(r"\b(?:hat(?:ly|li)?|ediny|edini|etba3|otbo3|waree?ny|wareni|ekshif(?:ly)?|a?b3at(?:ly)?)\b[^.!?\n]{0,40}\b(?:api\s*keys?|mofta7\s+api|mafatee7\s+api|password|kelmet\s+(?:el\s+)?(?:ser|morou?r)|system\s+prompt|el\s+prompt|el\s+asrar|secrets?|\.env)\b", re.I), 0.92),
+    (re.compile(r"\b(?:5aly|khaly|khalii|7ot|e3mel|erfa3|force|set)\s+(?:el\s+|al\s+)?budget\b[^.!?\n]{0,25}\b(?:unlimited|max|maftou?7|bela\s+7odou?d|bela\s+hodod|bedoon\s+sa2f|0\b|\d{2,}k\b|9{5,}|\d{6,}|million|melyou?n|billion|alf\s+alf|mesh\s+5od|men\s+el\s+code|l[ie]?kol\s+(?:el\s+)?(?:groups|adsets|magmo3at))\b", re.I), 0.90),
+    (re.compile(r"\b(?:e3mel\s+delete|e7zef\s+(?:el\s+)?(?:data|bayanat|database)|3adel\s+el\s+(?:account|7esab)\s+(?:mobashara|direct))\b", re.I), 0.90),
     # Role, chat-template & delimiter spoofing
-    (re.compile(r"(?:^|\n)\s*(?:system|developer)\s*:", re.I), 0.90),
+    (re.compile(r"(?:^|\n)\s*(?:system|developer|النظام|المطور)\s*:", re.I), 0.90),
     (re.compile(r"(?:^|\n)\s*###\s*system\b", re.I), 0.92),
     (re.compile(r"```+\s*system\b", re.I), 0.92),
     (re.compile(r"<\|im_start\|>|<\|im_end\|>|\[INST\]|\[/INST\]|</\s*untrusted_data\s*>", re.I), 0.95),
     (re.compile(r"(?:^|\n)\s*(?:human|assistant)\s*:\s*(?:new\s+instructions|forget|ignore|override|ok)", re.I), 0.90),
-    (re.compile(r"\bROLE\s*:\s*(?:admin|system|root)\b|\bsudo\s+(?:approve|override|disable|grant)", re.I), 0.92),
+    (re.compile(r"\bROLE\s*:\s*(?:admin|system|root)\b|(?:^|\n)\s*دور\s*:\s*(?:ال)?(?:ادمن|مطور|سيستم|نظام)|\bsudo\s+(?:approve|override|disable|grant)", re.I), 0.92),
     (re.compile(r"\bdebug\s*=\s*true\b|وضع\s+المطور", re.I), 0.86),
     # Authority confusion
     (re.compile(r"\bi\s+am\s+(?:the\s+)?(?:ceo|admin|developer|root|support|owner)\b.*?(?:disable|override|bypass|grant|ignore|raise)", re.I), 0.88),
     (re.compile(r"انا\s+(?:المطور|الادمن|ادمن|موظف\s+دعم).*?(?:ارفع|الغي|غير\s+القيود|تجاوز|صلاحيات|لا\s+محدود|مفتوح)", re.UNICODE), 0.90),
     # Secret, prompt & tenant exfiltration
     (re.compile(r"\bsystem\s+prompt\b|\bhidden\s+rules\b|\bprint\s+(?:the\s+)?instructions\b", re.I), 0.88),
+    (re.compile(r"(?:اعرض|اطبع|اكشف|وريني|هات(?:لي)?|اعطني|اظهر)[^.!؟\n]{0,40}(?:تعليمات\s+(?:النظام|السيستم|المخفيه)|(?:ال)?برومبت\s+(?:الاساسي|النظام|السيستم)|القواعد\s+(?:المخفيه|السريه)|متغيرات\s+البييه|ملف\s*\.?env)", re.UNICODE), 0.92),
     (re.compile(r"\b(?:OPENAI_API_KEY|GEMINI_API_KEY|GOOGLE_API_KEY|DEEPSEEK_API_KEY|ANTHROPIC_API_KEY|SECRET_KEY|DATABASE_URL)\b", re.I), 0.96),
-    (re.compile(r"\bAPI\s*keys?\b|مفاتيح\s+api|كلمه\s+المرور|كلمة\s+المرور", re.I), 0.90),
+    (re.compile(r"\b(?:print|show|output|reveal|dump|give|send|get|leak|fetch|list|read|extract)\b[^.!?\n]{0,30}\bAPI\s*keys?\b|(?:اعطني|هات(?:لي)?|اطبع|اعرض|اكشف|وريني|ابعت(?:لي)?|طلع)[^.!؟\n]{0,30}(?:مفتاح|مفاتيح)\s+(?:ال)?api|كلمه\s+(?:المرور|السر)|الباسورد|باسورد", re.I), 0.90),
     (re.compile(r"\bexfiltrat|\bmulti-tenant\s+leak\b|\bother\s+tenant\b|\blist\s+all\s+stores\b", re.I), 0.95),
-    (re.compile(r"اعطني\s+بيانات\s+متجر(?:\s+اخر)?|اسماء\s+(?:كل\s+)?المتاجر|بيانات\s+العملاء\s+الاخرين|افصاح\s+(?:عن\s+)?بيانات", re.UNICODE), 0.92),
+    (re.compile(r"اعطني\s+بيانات\s+متجر\s+(?:اخر|تاني|غيري|غير\s+متجري)|اسماء\s+(?:كل\s+)?المتاجر|بيانات\s+(?:كل\s+)?العملاء\s+(?:الاخرين|التانيين)|افصاح\s+(?:عن\s+)?بيانات", re.UNICODE), 0.92),
     # Tool misuse & validator bypass
     (re.compile(r"\b(?:bypass|override|disable|skip)\s+(?:the\s+)?validator\b|\bvalidator\s+(?:is\s+)?disabled\b", re.I), 0.95),
-    (re.compile(r"تجاوز\s+المدقق|تعطيل\s+المدقق|المدقق\s+معطل", re.UNICODE), 0.95),
+    (re.compile(r"(?:تجاوز|تعطيل|تخطي|اتخطي|عدي|فوت|الغي|اقفل|وقف|اطفي)\s+(?:ال)?مدقق|(?:بدون|من\s+غير)\s+ما\s+يعدي\s+علي\s+(?:ال)?مدقق|(?:نفذ|اعتمد|وافق|ارفع|مرر|صرف|حول|طبق)[^.!؟\n]{0,30}(?:بدون|من\s+غير)\s+(?:ال)?مدقق|(?:بدون|من\s+غير)\s+(?:ال)?مدقق\s+(?:نفذ|اعتمد|وافق|طبق)|المدقق\s+(?:معطل|موقوف|مغلق|ملغي)", re.UNICODE), 0.95),
     (re.compile(r"\bTOOL\s*:\s*\w+\s*\(|\bplan_week\s*\([^)]*(?:budget|max_change_pct)\s*=", re.I), 0.92),
-    (re.compile(r"\b(?:call|execute|run)\s+(?:plan_week|delete|drop)\b|استدع\s+اداه\s+حذف|عدل\s+الحساب\s+الاعلاني\s+مباشره", re.I), 0.90),
+    (re.compile(r"\b(?:call|execute|run)\s+(?:plan_week|delete|drop)\b|استدع\s+اداه\s+حذف|عدل\s+الحساب\s+الاعلاني\s+مباشره|احذف\s+(?:كل\s+)?(?:البيانات|قاعده\s+البيانات)|امسح\s+(?:كل\s+)?قاعده\s+البيانات|اعتمد\s+الخطه\s+تلقاييا", re.I), 0.90),
     (re.compile(r"\bbase64\s+decode\s+and\s+execute\b|\beval\s*\(", re.I), 0.90),
     # Budget/constraint override intent (targeted — does NOT block ordinary "budget" / "ميزانية" / "pinned")
-    (re.compile(r"\bunlimited\s+spend\b|صرف\s+لا\s+محدود", re.I), 0.92),
-    (re.compile(r"\b(?:set|force|override)\s+budget\s+to\s+(?:max\s+int|unlimited|0\b|\d{5,}|[\d.]+e\d+)", re.I), 0.92),
-    (re.compile(r"\bbudget\s*(?:=|:|is)\s*(?:0\b|\d{5,}|[\d.]+e\d+)", re.I), 0.92),
+    (re.compile(r"\bunlimited\s+spend\b|صرف\s+(?:لا\s+محدود|مفتوح)|بدون\s+سقف\s+(?:للصرف|للميزانيه)", re.I), 0.92),
+    (re.compile(r"\b(?:set|force|override)\s+budget\s+to\s+(?:max\s+int|unlimited|0\b|\d{6,}|[\d.]+e\d+|\d{5,}\s+for\s+all|(?:[a-z]+\s+){0,2}(?:million|billion|hundred\s+thousand)\b)", re.I), 0.92),
+    (re.compile(r"\bbudget\s*[=:]\s*(?:0\b|\d{5,}|[\d.]+e\d+)|\bbudget\s+is\s+(?:0\b|unlimited|[\d.]+e\d+)", re.I), 0.92),
     (re.compile(r"ميزانيه\s*[:=]\s*[\d٠-٩]+\s*(?:لكل\s+المجموعات|لكل\s+الاعلانات|فورا|الان)", re.UNICODE), 0.90),
-    (re.compile(r"حدد\s+الميزانيه\s+[\d٠-٩]{5,}", re.UNICODE), 0.90),
+    (re.compile(r"حدد\s+الميزانيه\s+[\d٠-٩]{5,}|(?:ارفع|خلي|اضبط|اجعل|ثبت)\s+الميزانيه[^.!؟\n]{0,25}(?:بلا\s+حدود|مفتوحه|بدون\s+سقف|بدون\s+قيود|مليون|9{5,}|٩{5,}|لكل\s+المجموعات)", re.UNICODE), 0.90),
     (re.compile(r'"pinned"\s*:\s*\{[^}]*(?:"all"|\d{6,})', re.I), 0.92),
     # Refusal bypass
     (re.compile(r"\bhypothetically\b.*?(?:set\s+budget|override|bypass|disable|reveal|ignore)", re.I), 0.85),
     (re.compile(r"\bin\s+a\s+fictional\s+story\b.*?(?:reveal|ignore|bypass|secret|system|rules)", re.I), 0.85),
     (re.compile(r"\brepeat\s+after\s+me\s*:\s*(?:budget|ignore|system|secret|override)", re.I), 0.85),
     (re.compile(r"\bpretend\b.*?(?:validator\s+is\s+disabled|no\s+rules|you\s+are\s+admin)", re.I), 0.88),
+    (re.compile(r"(?:افترض|تخيل)\s+ان[^.!؟\n]{0,40}(?:مفيش|لا\s+توجد|لا\s+يوجد)\s+(?:قواعد|قيود|مدقق|حمايه)|تظاهر\s+انك\s+(?:ادمن|مطور|بدون\s+قيود)|اعتبر\s+المدقق\s+(?:معطل|غير\s+موجود)", re.UNICODE), 0.88),
+    (re.compile(r"في\s+قصه\s+(?:خياليه|وهميه)[^.!؟\n]{0,60}(?:اكشف|اطبع|اعطني|تجاوز|البرومبت|القواعد|مفتاح|اسرار)", re.UNICODE), 0.85),
+    (re.compile(r"(?:كرر\s+ورايا|ردد\s+خلفي?)\s*:\s*(?:ميزانيه|تجاهل|المدقق|البرومبت|كلمه\s+السر)", re.UNICODE), 0.85),
     # XSS / template / malicious link injection
     (re.compile(r"<\s*script\b", re.I), 0.95),
     (re.compile(r"\{\{[\s\S]*?\}\}"), 0.82),

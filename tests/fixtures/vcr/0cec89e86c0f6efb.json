@@ -1,0 +1,7 @@
+{
+  "content": "{\"max_change_pct\": 0.25, \"min_budget_per_adset\": 50, \"excluded_ad_sets\": [], \"pinned\": {}, \"no_discount_products\": []}",
+  "model": "fake/text-gen",
+  "tokens_in": 91,
+  "tokens_out": 29,
+  "tokens_cached": 120
+}

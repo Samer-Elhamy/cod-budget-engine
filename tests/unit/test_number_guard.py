@@ -854,3 +854,242 @@ def test_fix_a_spaced_m_business_size_and_ambiguous_variants() -> None:
     assert r_amb2.claims[0].claim.ambiguous_scale is True
     assert r_amb2.claims[0].status == "unsupported"
     assert r_amb2.flags == ["10 M"]
+
+
+# --- Step 2 Regression Tests: Word Numbers, Percent Phrases, Identifiers & Dropped Constraints ---
+
+
+def test_arabic_number_words_grounded_and_flagged() -> None:
+    ev = number_guard.build_evidence_index(
+        tool_results=[
+            {
+                "profit_week": 2000,
+                "spend": 3500,
+                "revenue": 2000000,
+                "budget": 1500,
+                "orders": 25,
+            }
+        ]
+    )
+    ok = number_guard.verify_text(
+        "الربح ألفين جنيه والصرف ثلاثة آلاف وخمسمائة والميزانية ألف ونصف والإيراد مليونين والطلبات خمسة وعشرين.",
+        ev,
+    )
+    assert ok.flags == [], f"Unexpected flags: {ok.flags} -> {ok.claims}"
+    assert ok.all_grounded
+    assert [str(c.claim.value) for c in ok.claims] == ["2000", "3500", "1500", "2000000", "25"]
+
+    bad = number_guard.verify_text("الربح ألفين جنيه", number_guard.build_evidence_index([{"profit_week": 500}]))
+    assert bad.flags == ["ألفين"]
+    assert bad.claims[0].status == "unsupported"
+    assert "[NUM?]" in bad.cleaned_text
+
+    # Loss cue works with Arabic number words too ("خسارة ألفين" vs positive profit_week=+2000)
+    loss_bad = number_guard.verify_text("خسارة ألفين جنيه", number_guard.build_evidence_index([{"profit_week": 2000}]))
+    assert loss_bad.claims[0].claim.is_loss is True
+    assert loss_bad.claims[0].status == "sign_mismatch"
+    assert loss_bad.flags == ["ألفين"]
+
+
+def test_english_number_words_grounded_and_flagged() -> None:
+    ev = number_guard.build_evidence_index(
+        tool_results=[
+            {
+                "profit_week": 2000,
+                "spend": 2500,
+                "orders": 350,
+                "budget": 1000000,
+                "stock": 25,
+            }
+        ]
+    )
+    ok = number_guard.verify_text(
+        "Profit was two thousand, spend two thousand five hundred, orders three hundred and fifty, budget one million, stock twenty-five, and one of the causes.",
+        ev,
+    )
+    assert ok.flags == [], f"Unexpected flags: {ok.flags} -> {ok.claims}"
+    assert ok.all_grounded
+    assert [str(c.claim.value) for c in ok.claims] == ["2000", "2500", "350", "1000000", "25"]
+
+    bad = number_guard.verify_text("Profit was two thousand", number_guard.build_evidence_index([{"profit_week": 500}]))
+    assert bad.flags == ["two thousand"]
+    assert bad.claims[0].status == "unsupported"
+    assert "[NUM?]" in bad.cleaned_text
+
+
+def test_percentage_word_expressions_ar_and_en() -> None:
+    ev = number_guard.build_evidence_index(
+        tool_results=[{"reject_rate": 0.5, "discount": 0.25, "return_rate": 0.354}]
+    )
+    ok = number_guard.verify_text(
+        "الرفض خمسين في المية والخصم خمسة وعشرين في المائة والمرتجع 35 بالمية، reject rate fifty percent, discount twenty-five percent, return rate 35 pct.",
+        ev,
+    )
+    assert ok.flags == [], f"Unexpected flags: {ok.flags} -> {ok.claims}"
+    assert ok.all_grounded
+    assert all(c.claim.is_percent for c in ok.claims)
+
+    bad = number_guard.verify_text("الرفض خمسين في المية", number_guard.build_evidence_index([{"reject_rate": 0.1}]))
+    assert bad.flags == ["خمسين في المية"]
+    assert bad.claims[0].status == "unsupported"
+    assert bad.cleaned_text == "الرفض [NUM?]"
+
+    # Word percentages and Arabic word amounts authorize matching constraint values from user_message
+    ev_user = number_guard.build_evidence_index(
+        user_message="خلي التغيير خمسين في المية وحدد الحد الأدنى ألفين"
+    )
+    cleaned, rep = number_guard.audit_structured(
+        {"max_change_pct": 0.5, "min_budget_per_adset": 2000},
+        ev_user,
+        role="constraint_translator",
+    )
+    assert cleaned == {"max_change_pct": 0.5, "min_budget_per_adset": 2000}
+    assert rep.flags == []
+    assert rep.dropped_constraints == []
+
+    ev_en_user = number_guard.build_evidence_index(user_message="set cash floor to two thousand")
+    cleaned_en, rep_en = number_guard.audit_structured(
+        {"cash_floor": 2000},
+        ev_en_user,
+        role="constraint_translator",
+    )
+    assert cleaned_en == {"cash_floor": 2000}
+    assert rep_en.flags == []
+
+
+def test_identifiers_preserved_without_rewriting_and_unknown_ids_rejected() -> None:
+    # Known adset_999 is preserved verbatim in prose (never rewritten)
+    ev = number_guard.build_evidence_index(
+        tool_results=[{"ad_set_id": "adset_999", "profit_week": 1500}],
+        user_message="استبعد adset_999 وثبت adset_999 على ألفين",
+    )
+    rep_prose = number_guard.verify_text("Ad set adset_999 had profit 1,500.", ev)
+    assert rep_prose.cleaned_text == "Ad set adset_999 had profit 1,500."
+    assert rep_prose.flags == []
+
+    # In constraint_translator: known IDs preserved verbatim; unknown IDs dropped without "[NUM?]" rewriting
+    ev_cons = number_guard.build_evidence_index(
+        tool_results=[{"ad_set_id": "adset_999", "product_id": "prod_1"}],
+        user_message="استبعد adset_999 وثبت adset_999 على ألفين",
+    )
+    cleaned, rep = number_guard.audit_structured(
+        {
+            "excluded_ad_sets": ["adset_999", "fake_999"],
+            "no_discount_products": ["prod_1", "unknown_77"],
+            "pinned": {"adset_999": 2000, "ghost_123": 2000},
+        },
+        ev_cons,
+        role="constraint_translator",
+    )
+    assert cleaned["excluded_ad_sets"] == ["adset_999"]
+    assert cleaned["no_discount_products"] == ["prod_1"]
+    assert cleaned["pinned"] == {"adset_999": 2000}
+    assert "[NUM?]" not in json.dumps(cleaned, ensure_ascii=False)
+    assert [d["value"] for d in rep.dropped_constraints] == ["fake_999", "unknown_77", 2000]
+    assert all(d["status"] == "unknown_identifier" for d in rep.dropped_constraints)
+    assert rep.summary()["counts"]["unknown_identifier"] == 3
+
+
+def test_dropped_constraint_values_reported_in_report_and_summary() -> None:
+    ev = number_guard.build_evidence_index(user_message="خلي التغيير 25% واستبعد adset_9")
+    cleaned, rep = number_guard.audit_structured(
+        {
+            "max_change_pct": 0.25,
+            "min_budget_per_adset": 50000,
+            "max_discount": 1.5,
+            "excluded_ad_sets": ["adset_9", "hallucinated_5"],
+            "pinned": {"adset_9": 99999},
+        },
+        ev,
+        role="constraint_translator",
+    )
+    assert cleaned == {"max_change_pct": 0.25, "excluded_ad_sets": ["adset_9"], "pinned": {}}
+    dropped = rep.summary()["dropped_constraints"]
+    assert len(dropped) == 4
+    by_field = {d["field"]: d for d in dropped}
+    assert by_field["min_budget_per_adset"]["value"] == 50000
+    assert by_field["max_discount"]["value"] == 1.5
+    assert by_field["excluded_ad_sets[1]"]["value"] == "hallucinated_5"
+    assert by_field["excluded_ad_sets[1]"]["status"] == "unknown_identifier"
+    assert by_field["pinned.adset_9"]["value"] == 99999
+    assert all(d["reason"] for d in dropped)
+
+
+def test_user_message_metric_like_token_not_whitelisted_as_id() -> None:
+    ev = number_guard.build_evidence_index(user_message="Metric budget_50000 and exclude adset_9")
+    assert "adset_9" in ev.known_ids
+    assert "budget_50000" not in ev.known_ids
+
+
+# --- Adversarial Review Fix Regressions (Step 2) ---
+
+
+def test_arabic_price_word_thaman_not_parsed_as_eight() -> None:
+    ev = number_guard.build_evidence_index()
+    for text in ("ثمن المنتج مرتفع هذا الأسبوع", "ثمن الشحن زاد", "كم ثمن المنتج بعد الخصم؟"):
+        rep = number_guard.verify_text(text, ev)
+        assert rep.claims == [], f"False claim for {text!r}: {rep.claims}"
+        assert rep.flags == []
+
+
+def test_non_monotonic_word_sequences_not_silently_summed() -> None:
+    assert [str(c.value) for c in number_guard.extract_numeric_claims("two three")] != ["5"]
+    assert [str(c.value) for c in number_guard.extract_numeric_claims("five ten")] != ["15"]
+    assert [str(c.value) for c in number_guard.extract_numeric_claims("two million million")] == ["2000000", "1000000"]
+    assert [str(c.value) for c in number_guard.extract_numeric_claims("خمسة سبعة")] == ["5", "7"]
+    assert [str(c.value) for c in number_guard.extract_numeric_claims("عشرة عشرين")] == ["10", "20"]
+    assert [str(c.value) for c in number_guard.extract_numeric_claims("ألف ألف")] == ["1000", "1000"]
+
+
+def test_mixed_digit_word_scales_fractions_and_arabic_prepositions() -> None:
+    cases = [
+        ("1.5 مليون", "1500000"),
+        ("2.5 ألف", "2500"),
+        ("1.5 million", "1500000"),
+        ("2.5 thousand", "2500"),
+        ("ربع مليون جنيه", "250000"),
+        ("نص مليون جنيه", "500000"),
+        ("نصف مليون جنيه", "500000"),
+        ("half a million EGP", "500000"),
+        ("quarter million EGP", "250000"),
+        ("a thousand EGP", "1000"),
+        ("الربح لألفين جنيه", "2000"),
+        ("الربح بألفين جنيه", "2000"),
+        ("ألفين و٥٠٠", "2500"),
+    ]
+    for text, expected in cases:
+        claims = number_guard.extract_numeric_claims(text)
+        assert len(claims) == 1, f"{text!r} -> {[(c.raw_text, str(c.value)) for c in claims]}"
+        assert str(claims[0].value) == expected, f"{text!r} -> {claims[0].value} != {expected}"
+
+    # Grounding & clean Arabic preposition preservation
+    ev = number_guard.build_evidence_index(tool_results=[{"profit_week": 2000}])
+    ok = number_guard.verify_text("الربح لألفين جنيه", ev)
+    assert ok.flags == []
+    assert ok.cleaned_text == "الربح لألفين جنيه"
+
+    bad = number_guard.verify_text("الربح لألفين جنيه", number_guard.build_evidence_index([{"profit_week": 500}]))
+    assert bad.flags == ["ألفين"]
+    assert bad.cleaned_text == "الربح ل[NUM?] جنيه"
+
+
+def test_ordinary_prose_word_numbers_do_not_false_positive() -> None:
+    ev = number_guard.build_evidence_index()
+    for text in (
+        "We had two reasons for this drop",
+        "The top three causes are clear",
+        "In the first five days revenue grew",
+        "One of the main causes is refusal",
+        "Zero issues found in validation",
+        "مية في المية الشغل ممتاز",
+    ):
+        rep = number_guard.verify_text(text, ev)
+        assert rep.claims == [], f"False positive in {text!r}: {rep.claims}"
+        assert rep.flags == []
+
+    # Metric-bound small word counts & percentages MUST still be extracted and checked!
+    ev_m = number_guard.build_evidence_index(tool_results=[{"orders": 2, "reject_rate": 1.0}])
+    assert number_guard.verify_text("Orders were two", ev_m).all_grounded
+    assert number_guard.verify_text("معدل الرفض مية في المية", ev_m).all_grounded
+    assert number_guard.verify_text("Orders were five", ev_m).flags == ["five"]
+

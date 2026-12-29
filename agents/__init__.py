@@ -24,8 +24,19 @@ def ask_team(
     mode: str = "d0",
     tenant_id: str | None = None,
     constraints: dict | None = None,
+    *,
+    auto_escalate: bool = False,
+    decision: dict | None = None,
 ) -> dict:
-    result = run_team(question, state, mode=mode, tenant_id=tenant_id, constraints=constraints)
+    result = run_team(
+        question,
+        state,
+        mode=mode,
+        tenant_id=tenant_id,
+        constraints=constraints,
+        auto_escalate=auto_escalate,
+        decision=decision,
+    )
     if validate_contract and not result.get("blocked"):
         payload = {
             "question": result.get("question", question),

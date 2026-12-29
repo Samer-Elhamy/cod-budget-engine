@@ -133,7 +133,108 @@ _CONSTRAINT_NUMERIC_FIELDS = frozenset(
         "max_discount",
     }
 )
+_CONSTRAINT_ID_LIST_FIELDS = frozenset({"excluded_ad_sets", "no_discount_products"})
 _FRACTION_PCT_CONSTRAINTS = frozenset({"max_change_pct", "max_discount"})
+
+_METRIC_ID_PREFIXES = (
+    "budget", "spend", "profit", "roas", "cash", "revenue", "sales",
+    "orders", "order", "discount", "price", "cost", "margin", "stock",
+    "change", "reject", "refusal", "return", "min_budget", "max_budget",
+)
+
+# Arabic/English word-based percentage suffixes (run on normalized text without diacritics/tatweel).
+_WORD_PCT_SUFFIX_AR_RE = re.compile(
+    r"^\s*(?:في\s+ال(?:ميه|مايه)|ب?ال(?:ميه|مايه))(?![A-Za-z0-9_\u0621-\u064a\u0660-\u0669\u06f0-\u06f9])"
+)
+_WORD_PCT_SUFFIX_EN_RE = re.compile(r"^\s*(?:%|per\s*cent|percent|pct)\b", re.I)
+
+# Arabic word-number normalization (for matching; original offsets are mapped back).
+_AR_WORD_STRIP_CHARS = frozenset(
+    "\u0640\u064b\u064c\u064d\u064e\u064f\u0650\u0651\u0652\u0653\u0654\u0655\u0656\u0657\u0658\u0659\u065a\u065b\u065c\u065d\u065e\u065f\u0670"
+    "\u200b\u200c\u200d\u200e\u200f\ufeff\u00ad"
+)
+_AR_WORD_TRANS = {
+    "\u0622": "\u0627", "\u0623": "\u0627", "\u0625": "\u0627", "\u0671": "\u0627",
+    "\u0649": "\u064a", "\u0629": "\u0647", "\u0624": "\u0648", "\u0626": "\u064a",
+    "\u06cc": "\u064a", "\u06a9": "\u0643",
+}
+_AR_UNITS: dict[str, int] = {
+    "صفر": 0, "واحد": 1, "واحده": 1, "احد": 1, "احدي": 1,
+    "اثنان": 2, "اثنين": 2, "اتنين": 2, "اثنا": 2, "اثني": 2, "ثنتين": 2, "اثنتين": 2,
+    "ثلاثه": 3, "ثلاث": 3, "تلاته": 3, "تلات": 3,
+    "اربعه": 4, "اربع": 4,
+    "خمسه": 5, "خمس": 5,
+    "سته": 6, "ست": 6,
+    "سبعه": 7, "سبع": 7,
+    "ثمانيه": 8, "ثمان": 8, "تمانيه": 8, "تمان": 8,
+    "تسعه": 9, "تسع": 9,
+}
+_AR_TEENS: dict[str, int] = {
+    "عشره": 10, "عشر": 10,
+    "حداشر": 11, "اتناشر": 12, "تلتاشر": 13, "اربعتاشر": 14, "خمستاشر": 15,
+    "ستاشر": 16, "سبعتاشر": 17, "تمنتاشر": 18, "تسعتاشر": 19,
+}
+_AR_TENS: dict[str, int] = {
+    "عشرون": 20, "عشرين": 20,
+    "ثلاثون": 30, "ثلاثين": 30, "تلاتين": 30,
+    "اربعون": 40, "اربعين": 40,
+    "خمسون": 50, "خمسين": 50,
+    "ستون": 60, "ستين": 60,
+    "سبعون": 70, "سبعين": 70,
+    "ثمانون": 80, "ثمانين": 80, "تمانين": 80,
+    "تسعون": 90, "تسعين": 90,
+}
+_AR_HUNDREDS: dict[str, int] = {
+    "ميه": 100, "مئه": 100, "مايه": 100, "مائه": 100,
+    "ميتين": 200, "مايتين": 200, "مئتين": 200, "مئتان": 200, "مائتين": 200, "مائتان": 200,
+    "ثلاثميه": 300, "ثلاثمئه": 300, "ثلاثمايه": 300, "ثلاثمائه": 300, "تلتميه": 300,
+    "اربعميه": 400, "اربعمئه": 400, "اربعمايه": 400, "اربعمائه": 400,
+    "خمسميه": 500, "خمسمئه": 500, "خمسمايه": 500, "خمسمائه": 500,
+    "ستميه": 600, "ستمئه": 600, "ستمايه": 600, "ستمائه": 600,
+    "سبعميه": 700, "سبعمئه": 700, "سبعمايه": 700, "سبعمائه": 700,
+    "ثمانميه": 800, "ثمانمئه": 800, "ثمانمايه": 800, "ثمانمائه": 800, "تمنميه": 800,
+    "تسعميه": 900, "تسعمئه": 900, "تسعمايه": 900, "تسعمائه": 900,
+}
+# Remember ئ -> ي after _AR_WORD_TRANS, so normalize keys accordingly.
+_AR_HUNDREDS = {
+    "".join(_AR_WORD_TRANS.get(ch, ch) for ch in k): v for k, v in _AR_HUNDREDS.items()
+}
+_AR_EXACT_SCALES: dict[str, int] = {
+    "الف": 1_000, "الفين": 2_000, "الفان": 2_000,
+    "مليون": 1_000_000, "مليونين": 2_000_000, "مليونان": 2_000_000,
+    "مليار": 1_000_000_000, "مليارين": 2_000_000_000, "ملياران": 2_000_000_000,
+}
+_AR_MULT_SCALES: dict[str, int] = {
+    "الاف": 1_000, "تلاف": 1_000, "ملايين": 1_000_000, "مليارات": 1_000_000_000,
+}
+_AR_BARE_AMBIGUOUS = frozenset({"واحد", "واحده", "احد", "احدي", "ست"})
+_AR_PREPOSITIONS = frozenset({"ل", "ب", "و", "ف", "ك"})
+_AR_FRACTIONS: dict[str, Decimal] = {"ربع": Decimal("0.25"), "نص": Decimal("0.5"), "نصف": Decimal("0.5")}
+
+_EN_UNITS: dict[str, int] = {
+    "zero": 0, "one": 1, "two": 2, "three": 3, "four": 4,
+    "five": 5, "six": 6, "seven": 7, "eight": 8, "nine": 9,
+}
+_EN_TEENS: dict[str, int] = {
+    "ten": 10, "eleven": 11, "twelve": 12, "thirteen": 13, "fourteen": 14,
+    "fifteen": 15, "sixteen": 16, "seventeen": 17, "eighteen": 18, "nineteen": 19,
+}
+_EN_TENS: dict[str, int] = {
+    "twenty": 20, "thirty": 30, "forty": 40, "fifty": 50,
+    "sixty": 60, "seventy": 70, "eighty": 80, "ninety": 90,
+}
+_EN_SCALES: dict[str, int] = {
+    "hundred": 100, "thousand": 1_000, "million": 1_000_000, "billion": 1_000_000_000,
+}
+_EN_BARE_AMBIGUOUS = frozenset({"zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"})
+_EN_TIME_UNIT_AFTER_RE = re.compile(r"^\s*(?:days?|weeks?|months?|years?|hours?|minutes?|seconds?)\b", re.I)
+_EN_FRACTIONS: dict[str, Decimal] = {"half": Decimal("0.5"), "quarter": Decimal("0.25")}
+_WORD_TOK_RE = re.compile(r"[A-Za-z]+|[\u0621-\u064a\u064b-\u065f\u0670\u0671\u06cc\u06a9]+")
+_DIGIT_SCALE_WORD_AR_RE = re.compile(
+    r"^\s+(ميه|مايه|الف|الاف|تلاف|مليون|ملايين|مليار|مليارات)(?![A-Za-z0-9_\u0621-\u064a\u0660-\u0669\u06f0-\u06f9])"
+)
+_DIGIT_SCALE_WORD_EN_RE = re.compile(r"^\s+(hundred|thousand|million|billion)\b", re.I)
+_AR_TRAILING_W_DIGIT_RE = re.compile(r"^\s+و\s*([\d\u0660-\u0669\u06f0-\u06f9]+(?:\.\d+)?)")
 
 # Metric cue patterns (key -> regex terms covering EN & AR business vocabulary).
 # Specific constraint cues (min_budget, max_budget, pin_budget) precede generic "budget".
@@ -352,6 +453,7 @@ class GroundingReport:
     cleaned_text: str = ""
     flags: list[str] = field(default_factory=list)
     ambiguous_flags: list[str] = field(default_factory=list)
+    dropped_constraints: list[dict[str, Any]] = field(default_factory=list)
     claims: list[ClaimVerification] = field(default_factory=list)
 
     @property
@@ -359,7 +461,14 @@ class GroundingReport:
         return all(c.status == "grounded" for c in self.claims)
 
     def summary(self) -> dict[str, Any]:
-        counts = {"grounded": 0, "unsupported": 0, "ambiguous": 0, "metric_mismatch": 0, "sign_mismatch": 0}
+        counts = {
+            "grounded": 0,
+            "unsupported": 0,
+            "ambiguous": 0,
+            "metric_mismatch": 0,
+            "sign_mismatch": 0,
+            "unknown_identifier": 0,
+        }
         for c in self.claims:
             counts[c.status] = counts.get(c.status, 0) + 1
         return {
@@ -367,6 +476,7 @@ class GroundingReport:
             "counts": counts,
             "flags": list(self.flags),
             "ambiguous_flags": list(self.ambiguous_flags),
+            "dropped_constraints": list(self.dropped_constraints),
             "claims": [c.to_dict() for c in self.claims],
         }
 
@@ -538,9 +648,23 @@ def _add_structured_evidence(
                 )
 
 
+def _extract_user_message_known_ids(message: str) -> set[str]:
+    """Extract explicit non-metric identifier tokens (e.g. adset_9, g1, p1) from user input."""
+    ids: set[str] = set()
+    for m in re.finditer(r"\b[A-Za-z][A-Za-z0-9_-]*\d+\b", message):
+        tok = m.group(0)
+        low = tok.lower()
+        if any(low.startswith(f"{pfx}_") or low.startswith(f"{pfx}-") for pfx in _METRIC_ID_PREFIXES):
+            continue
+        if _ID_TOKEN_RE.match(tok):
+            ids.add(tok)
+    return ids
+
+
 def _add_user_message_evidence(index: EvidenceIndex, message: str) -> None:
     if not message or not message.strip():
         return
+    index.known_ids.update(_extract_user_message_known_ids(message))
     for c in extract_numeric_claims(message, known_ids=index.known_ids):
         if c.overflow or c.value is None:
             continue
@@ -734,8 +858,538 @@ def _parse_range_endpoint(raw: str) -> tuple[Decimal | None, bool, bool]:
     return dec, pct, overflow
 
 
+def _norm_ar_word(word: str) -> str:
+    out: list[str] = []
+    for ch in word:
+        if ch in _AR_WORD_STRIP_CHARS:
+            continue
+        out.append(_AR_WORD_TRANS.get(ch, ch))
+    return "".join(out)
+
+
+def _match_word_pct_suffix(text: str, end: int) -> tuple[int, bool]:
+    """Extend *end* if immediately followed by a word-based percentage suffix."""
+    tail = text[end : min(len(text), end + 32)]
+    # Normalize Arabic letters/diacritics for suffix check while mapping end back accurately.
+    ar_chars: list[str] = []
+    ar_ends: list[int] = []
+    for idx, ch in enumerate(tail):
+        if ch in _AR_WORD_STRIP_CHARS:
+            continue
+        ar_chars.append(_AR_WORD_TRANS.get(ch, ch))
+        ar_ends.append(end + idx + 1)
+    ar_norm = "".join(ar_chars)
+    m_ar = _WORD_PCT_SUFFIX_AR_RE.match(ar_norm)
+    if m_ar:
+        return ar_ends[m_ar.end() - 1], True
+    m_en = _WORD_PCT_SUFFIX_EN_RE.match(tail)
+    if m_en:
+        return end + m_en.end(), True
+    return end, False
+
+
+def _is_ar_num_word(tok: str) -> bool:
+    return (
+        tok in _AR_UNITS
+        or tok in _AR_TEENS
+        or tok in _AR_TENS
+        or tok in _AR_HUNDREDS
+        or tok in _AR_EXACT_SCALES
+        or tok in _AR_MULT_SCALES
+    )
+
+
+def _is_en_num_word(tok: str) -> bool:
+    return tok in _EN_UNITS or tok in _EN_TEENS or tok in _EN_TENS or tok in _EN_SCALES
+
+
+def _norm_ar_with_offsets(raw: str, base_offset: int) -> tuple[str, list[int]]:
+    """Normalize Arabic letters/diacritics while tracking original start offsets."""
+    chars: list[str] = []
+    starts: list[int] = []
+    for idx, ch in enumerate(raw):
+        if ch in _AR_WORD_STRIP_CHARS:
+            continue
+        chars.append(_AR_WORD_TRANS.get(ch, ch))
+        starts.append(base_offset + idx)
+    return "".join(chars), starts
+
+
+def _is_valid_ar_word_seq(tokens: list[str]) -> bool:
+    """Reject non-monotonic or invalid Arabic word-number sequences (e.g. 'خمسة سبعة', 'ألف ألف')."""
+    if not tokens:
+        return False
+    prev_kind = "start"
+    last_major_scale = float("inf")
+    i = 0
+    while i < len(tokens):
+        tok = tokens[i]
+        if tok in ("احد", "احدي", "اثنا", "اثني") and i + 1 < len(tokens) and tokens[i + 1] == "عشر":
+            if prev_kind not in ("start", "scale", "hundred"):
+                return False
+            prev_kind = "teen"
+            i += 2
+            continue
+        if tok in _AR_UNITS and 3 <= _AR_UNITS[tok] <= 9 and i + 1 < len(tokens) and tokens[i + 1] in ("ميه", "مايه"):
+            if prev_kind not in ("start", "scale"):
+                return False
+            prev_kind = "hundred"
+            i += 2
+            continue
+        if tok in _AR_UNITS and 3 <= _AR_UNITS[tok] <= 9 and i + 1 < len(tokens) and tokens[i + 1] in ("عشر", "عشره"):
+            if prev_kind not in ("start", "scale", "hundred"):
+                return False
+            prev_kind = "teen"
+            i += 2
+            continue
+        if tok in _AR_UNITS:
+            # Arabic places units before tens with "و" ("خمسة وعشرين"), never unit->unit ("خمسة سبعة").
+            if prev_kind not in ("start", "scale", "hundred"):
+                return False
+            prev_kind = "zero" if _AR_UNITS[tok] == 0 else "unit"
+        elif tok in _AR_TEENS:
+            if prev_kind not in ("start", "scale", "hundred"):
+                return False
+            prev_kind = "teen"
+        elif tok in _AR_TENS:
+            # Arabic allows "خمسة وعشرين" (unit -> ten), never ten->ten ("عشرين ثلاثين") or teen->ten.
+            if prev_kind not in ("start", "scale", "hundred", "unit"):
+                return False
+            prev_kind = "ten"
+        elif tok in _AR_HUNDREDS:
+            if prev_kind not in ("start", "scale"):
+                return False
+            prev_kind = "hundred"
+        elif tok in _AR_EXACT_SCALES:
+            scale = _AR_EXACT_SCALES[tok]
+            if scale >= last_major_scale:
+                return False
+            if prev_kind == "zero":
+                return False
+            if tok in ("الفين", "الفان", "مليونين", "مليونان", "مليارين", "ملياران") and prev_kind not in ("start", "scale"):
+                return False
+            last_major_scale = scale
+            prev_kind = "scale"
+        elif tok in _AR_MULT_SCALES:
+            scale = _AR_MULT_SCALES[tok]
+            if scale >= last_major_scale or prev_kind == "zero":
+                return False
+            last_major_scale = scale
+            prev_kind = "scale"
+        elif tok in ("نص", "نصف") and last_major_scale < float("inf") and prev_kind == "scale":
+            prev_kind = "frac"
+        else:
+            return False
+        i += 1
+    return True
+
+
+def _parse_ar_word_seq(tokens: list[str]) -> Decimal | None:
+    if not _is_valid_ar_word_seq(tokens):
+        return None
+    total = 0
+    current = 0
+    saw_value = False
+    i = 0
+    while i < len(tokens):
+        tok = tokens[i]
+        if tok in ("احد", "احدي", "اثنا", "اثني") and i + 1 < len(tokens) and tokens[i + 1] == "عشر":
+            current += 11 if tok in ("احد", "احدي") else 12
+            saw_value = True
+            i += 2
+            continue
+        if tok in _AR_UNITS and 3 <= _AR_UNITS[tok] <= 9 and i + 1 < len(tokens) and tokens[i + 1] in ("ميه", "مايه"):
+            current += _AR_UNITS[tok] * 100
+            saw_value = True
+            i += 2
+            continue
+        if tok in _AR_UNITS:
+            val = _AR_UNITS[tok]
+            if 3 <= val <= 9 and i + 1 < len(tokens) and tokens[i + 1] in ("عشر", "عشره"):
+                current += 10 + val
+                saw_value = True
+                i += 2
+                continue
+            current += val
+            saw_value = True
+        elif tok in _AR_TEENS:
+            current += _AR_TEENS[tok]
+            saw_value = True
+        elif tok in _AR_TENS:
+            current += _AR_TENS[tok]
+            saw_value = True
+        elif tok in _AR_HUNDREDS:
+            current += _AR_HUNDREDS[tok]
+            saw_value = True
+        elif tok in _AR_EXACT_SCALES:
+            exact = _AR_EXACT_SCALES[tok]
+            if exact in (2_000, 2_000_000, 2_000_000_000):
+                total += exact
+            elif current > 0:
+                total += current * exact
+                current = 0
+            else:
+                total += exact
+            saw_value = True
+        elif tok in _AR_MULT_SCALES:
+            mult = _AR_MULT_SCALES[tok]
+            total += (current if current > 0 else 1) * mult
+            current = 0
+            saw_value = True
+        elif tok in ("نص", "نصف") and total > 0:
+            last_scale = 1_000_000_000 if total % 1_000_000_000 == 0 else (1_000_000 if total % 1_000_000 == 0 else 1_000)
+            total += last_scale // 2
+        else:
+            return None
+        i += 1
+    return Decimal(total + current) if saw_value else None
+
+
+def _is_valid_en_word_seq(tokens: list[str]) -> bool:
+    """Reject non-monotonic or invalid English word-number sequences (e.g. 'two three', 'two million million')."""
+    if not tokens:
+        return False
+    prev_kind = "start"
+    last_major_scale = float("inf")
+    for tok in tokens:
+        if tok in _EN_UNITS:
+            if _EN_UNITS[tok] == 0:
+                if prev_kind != "start":
+                    return False
+                prev_kind = "zero"
+            else:
+                if prev_kind not in ("start", "ten", "hundred", "scale"):
+                    return False
+                prev_kind = "unit"
+        elif tok in _EN_TEENS:
+            if prev_kind not in ("start", "hundred", "scale"):
+                return False
+            prev_kind = "teen"
+        elif tok in _EN_TENS:
+            if prev_kind not in ("start", "hundred", "scale"):
+                return False
+            prev_kind = "ten"
+        elif tok == "hundred":
+            if prev_kind not in ("start", "unit", "scale"):
+                return False
+            prev_kind = "hundred"
+        elif tok in ("thousand", "million", "billion"):
+            scale = _EN_SCALES[tok]
+            if scale >= last_major_scale or prev_kind == "zero":
+                return False
+            last_major_scale = scale
+            prev_kind = "scale"
+        else:
+            return False
+    return True
+
+
+def _parse_en_word_seq(tokens: list[str]) -> Decimal | None:
+    if not _is_valid_en_word_seq(tokens):
+        return None
+    total = 0
+    current = 0
+    saw_value = False
+    for tok in tokens:
+        if tok in _EN_UNITS:
+            current += _EN_UNITS[tok]
+            saw_value = True
+        elif tok in _EN_TEENS:
+            current += _EN_TEENS[tok]
+            saw_value = True
+        elif tok in _EN_TENS:
+            current += _EN_TENS[tok]
+            saw_value = True
+        elif tok == "hundred":
+            current = (current if current > 0 else 1) * 100
+            saw_value = True
+        elif tok in ("thousand", "million", "billion"):
+            total += (current if current > 0 else 1) * _EN_SCALES[tok]
+            current = 0
+            saw_value = True
+        else:
+            return None
+    return Decimal(total + current) if saw_value else None
+
+
+def _match_digit_word_scale(text: str, end: int) -> tuple[int, Decimal | None]:
+    """Match trailing Arabic/English word scale immediately after a digit token (e.g. '1.5 million', '2.5 ألف')."""
+    tail = text[end : min(len(text), end + 24)]
+    ar_norm, starts = _norm_ar_with_offsets(tail, end)
+    m_ar = _DIGIT_SCALE_WORD_AR_RE.match(ar_norm)
+    if m_ar:
+        word = m_ar.group(1)
+        scale_val = _AR_HUNDREDS.get(word) or _AR_EXACT_SCALES.get(word) or _AR_MULT_SCALES.get(word)
+        if scale_val:
+            end_pos = starts[m_ar.end(1) - 1] + 1
+            return end_pos, Decimal(scale_val)
+    m_en = _DIGIT_SCALE_WORD_EN_RE.match(tail)
+    if m_en:
+        scale_val = _EN_SCALES.get(m_en.group(1).lower())
+        if scale_val:
+            return end + m_en.end(1), Decimal(scale_val)
+    return end, None
+
+
+def _extract_word_numeric_claims(
+    text: str,
+    norm: str,
+    used: list[tuple[int, int]],
+) -> list[NumericClaim]:
+    """Extract Arabic and English spelled-out numbers, fractions, and word percentages."""
+    tokens = list(_WORD_TOK_RE.finditer(text))
+    claims: list[NumericClaim] = []
+    i = 0
+    while i < len(tokens):
+        m = tokens[i]
+        if _overlaps((m.start(), m.end()), used):
+            i += 1
+            continue
+        raw_tok = m.group(0)
+        is_ar = "\u0600" <= raw_tok[0] <= "\u06ff"
+
+        if is_ar:
+            first_norm, first_starts = _norm_ar_with_offsets(raw_tok, m.start())
+            claim_start = m.start()
+
+            # Handle fractional Arabic scale prefix: "ربع مليون" -> 250000, "نص مليون" / "نصف مليون" -> 500000.
+            if first_norm in _AR_FRACTIONS and i + 1 < len(tokens):
+                gap = text[m.end() : tokens[i + 1].start()]
+                nxt_norm = _norm_ar_word(tokens[i + 1].group(0))
+                scale_val = _AR_EXACT_SCALES.get(nxt_norm)
+                if gap and all(ch.isspace() for ch in gap) and scale_val:
+                    span_end = tokens[i + 1].end()
+                    val = (_AR_FRACTIONS[first_norm] * Decimal(scale_val)).normalize()
+                    val = Decimal(int(val)) if val == val.to_integral_value() else val
+                    full_end, is_pct = _match_word_pct_suffix(text, span_end)
+                    is_curr = bool(
+                        _CURRENCY_PREFIX_RE.search(norm[max(0, claim_start - 10) : claim_start])
+                        or _CURRENCY_SUFFIX_RE.match(norm[full_end : min(len(norm), full_end + 12)])
+                    )
+                    if not _overlaps((claim_start, full_end), used):
+                        inferred_metric = _infer_claim_metric(norm, claim_start, full_end)
+                        is_loss = val > Decimal("0") and _has_loss_cue(norm, claim_start)
+                        used.append((claim_start, full_end))
+                        claims.append(
+                            NumericClaim(
+                                start=claim_start,
+                                end=full_end,
+                                raw_text=text[claim_start:full_end],
+                                value=val,
+                                is_percent=is_pct,
+                                is_currency=is_curr,
+                                is_loss=is_loss,
+                                inferred_metric=inferred_metric,
+                                raw_core=text[claim_start:span_end],
+                            )
+                        )
+                    i += 2
+                    continue
+
+            # Handle attached Arabic prepositions (e.g. "لألفين", "بألفين", "لمليون", "بخمسمائة").
+            if not _is_ar_num_word(first_norm):
+                if (
+                    len(first_norm) > 2
+                    and first_norm[0] in _AR_PREPOSITIONS
+                    and _is_ar_num_word(first_norm[1:])
+                    and first_norm[1:] not in _AR_BARE_AMBIGUOUS
+                ):
+                    claim_start = first_starts[1]
+                    first_norm = first_norm[1:]
+                else:
+                    i += 1
+                    continue
+
+            seq_words = [first_norm]
+            j = i + 1
+            span_end = m.end()
+            while j < len(tokens):
+                gap = text[tokens[j - 1].end() : tokens[j].start()]
+                if not gap or not all(ch.isspace() for ch in gap):
+                    break
+                nxt_norm = _norm_ar_word(tokens[j].group(0))
+                if nxt_norm == "و" and j + 1 < len(tokens):
+                    gap2 = text[tokens[j].end() : tokens[j + 1].start()]
+                    nxt2 = _norm_ar_word(tokens[j + 1].group(0))
+                    if gap2 and all(ch.isspace() for ch in gap2) and (_is_ar_num_word(nxt2) or nxt2 in ("نص", "نصف")):
+                        cand = seq_words + [nxt2]
+                        if _is_valid_ar_word_seq(cand):
+                            seq_words = cand
+                            span_end = tokens[j + 1].end()
+                            j += 2
+                            continue
+                    break
+                if nxt_norm.startswith("و") and len(nxt_norm) > 1:
+                    stripped = nxt_norm[1:]
+                    if _is_ar_num_word(stripped) or stripped in ("نص", "نصف"):
+                        cand = seq_words + [stripped]
+                        if _is_valid_ar_word_seq(cand):
+                            seq_words = cand
+                            span_end = tokens[j].end()
+                            j += 1
+                            continue
+                        break
+                if _is_ar_num_word(nxt_norm):
+                    cand = seq_words + [nxt_norm]
+                    if _is_valid_ar_word_seq(cand):
+                        seq_words = cand
+                        span_end = tokens[j].end()
+                        j += 1
+                        continue
+                    break
+                break
+            val = _parse_ar_word_seq(seq_words)
+            if val is None:
+                i += 1
+                continue
+            full_end, is_pct = _match_word_pct_suffix(text, span_end)
+            is_curr = bool(
+                _CURRENCY_PREFIX_RE.search(norm[max(0, claim_start - 10) : claim_start])
+                or _CURRENCY_SUFFIX_RE.match(norm[full_end : min(len(norm), full_end + 12)])
+            )
+            if len(seq_words) == 1 and seq_words[0] in _AR_BARE_AMBIGUOUS and not (is_pct or is_curr):
+                i = j
+                continue
+            if _overlaps((claim_start, full_end), used):
+                i = j
+                continue
+            inferred_metric = _infer_claim_metric(norm, claim_start, full_end)
+            # Skip colloquial Arabic idiom "مية في المية" when no metric cue is attached.
+            if is_pct and seq_words in (["ميه"], ["مايه"]) and inferred_metric is None:
+                i = j
+                continue
+            is_loss = val > Decimal("0") and _has_loss_cue(norm, claim_start)
+            used.append((claim_start, full_end))
+            claims.append(
+                NumericClaim(
+                    start=claim_start,
+                    end=full_end,
+                    raw_text=text[claim_start:full_end],
+                    value=val,
+                    is_percent=is_pct,
+                    is_currency=is_curr,
+                    is_loss=is_loss,
+                    inferred_metric=inferred_metric,
+                    raw_core=text[claim_start:span_end],
+                )
+            )
+            i = j
+            continue
+
+        # English spelled-out numbers & fractional/article scale prefixes ("half a million", "a thousand").
+        first_low = raw_tok.lower()
+        if first_low in _EN_FRACTIONS or first_low == "a":
+            mult_val = _EN_FRACTIONS.get(first_low, Decimal("1"))
+            k = i + 1
+            if first_low == "quarter" and k < len(tokens) and tokens[k].group(0).lower() == "of":
+                k += 1
+            if first_low in ("half", "quarter") and k < len(tokens) and tokens[k].group(0).lower() == "a":
+                k += 1
+            if k < len(tokens) and tokens[k].group(0).lower() in _EN_SCALES:
+                scale_tok = tokens[k].group(0).lower()
+                # Check simple whitespace gaps only
+                gap_ok = all(
+                    text[tokens[idx - 1].end() : tokens[idx].start()].strip() == ""
+                    for idx in range(i + 1, k + 1)
+                )
+                if gap_ok:
+                    span_end = tokens[k].end()
+                    raw_val = mult_val * Decimal(_EN_SCALES[scale_tok])
+                    val = Decimal(int(raw_val)) if raw_val == raw_val.to_integral_value() else raw_val
+                    full_end, is_pct = _match_word_pct_suffix(text, span_end)
+                    is_curr = bool(
+                        _CURRENCY_PREFIX_RE.search(norm[max(0, m.start() - 10) : m.start()])
+                        or _CURRENCY_SUFFIX_RE.match(norm[full_end : min(len(norm), full_end + 12)])
+                    )
+                    if not _overlaps((m.start(), full_end), used):
+                        inferred_metric = _infer_claim_metric(norm, m.start(), full_end)
+                        is_loss = val > Decimal("0") and _has_loss_cue(norm, m.start())
+                        used.append((m.start(), full_end))
+                        claims.append(
+                            NumericClaim(
+                                start=m.start(),
+                                end=full_end,
+                                raw_text=text[m.start() : full_end],
+                                value=val,
+                                is_percent=is_pct,
+                                is_currency=is_curr,
+                                is_loss=is_loss,
+                                inferred_metric=inferred_metric,
+                                raw_core=text[m.start() : span_end],
+                            )
+                        )
+                    i = k + 1
+                    continue
+        if not _is_en_num_word(first_low):
+            i += 1
+            continue
+        seq_words = [first_low]
+        j = i + 1
+        span_end = m.end()
+        while j < len(tokens):
+            gap = text[tokens[j - 1].end() : tokens[j].start()]
+            if gap not in (" ", "-", "\t") and not (gap and gap.strip() == ""):
+                break
+            nxt_low = tokens[j].group(0).lower()
+            if nxt_low == "and" and j + 1 < len(tokens):
+                gap2 = text[tokens[j].end() : tokens[j + 1].start()]
+                nxt2 = tokens[j + 1].group(0).lower()
+                if gap2.strip() == "" and _is_en_num_word(nxt2):
+                    cand = seq_words + [nxt2]
+                    if _is_valid_en_word_seq(cand):
+                        seq_words = cand
+                        span_end = tokens[j + 1].end()
+                        j += 2
+                        continue
+                break
+            if _is_en_num_word(nxt_low):
+                cand = seq_words + [nxt_low]
+                if _is_valid_en_word_seq(cand):
+                    seq_words = cand
+                    span_end = tokens[j].end()
+                    j += 1
+                    continue
+                break
+            break
+        val = _parse_en_word_seq(seq_words)
+        if val is None:
+            i += 1
+            continue
+        full_end, is_pct = _match_word_pct_suffix(text, span_end)
+        is_curr = bool(
+            _CURRENCY_PREFIX_RE.search(norm[max(0, m.start() - 10) : m.start()])
+            or _CURRENCY_SUFFIX_RE.match(norm[full_end : min(len(norm), full_end + 12)])
+        )
+        inferred_metric = _infer_claim_metric(norm, m.start(), full_end)
+        if len(seq_words) == 1 and seq_words[0] in _EN_BARE_AMBIGUOUS and not (is_pct or is_curr):
+            if inferred_metric is None or _EN_TIME_UNIT_AFTER_RE.match(text[full_end : min(len(text), full_end + 16)]):
+                i = j
+                continue
+        if _overlaps((m.start(), full_end), used):
+            i = j
+            continue
+        is_loss = val > Decimal("0") and _has_loss_cue(norm, m.start())
+        used.append((m.start(), full_end))
+        claims.append(
+            NumericClaim(
+                start=m.start(),
+                end=full_end,
+                raw_text=text[m.start() : full_end],
+                value=val,
+                is_percent=is_pct,
+                is_currency=is_curr,
+                is_loss=is_loss,
+                inferred_metric=inferred_metric,
+                raw_core=text[m.start() : span_end],
+            )
+        )
+        i = j
+
+    return claims
+
+
 def extract_numeric_claims(text: str, *, known_ids: set[str] | None = None) -> list[NumericClaim]:
-    """Extract numeric claims (ranges, leading-dot decimals, units, scientific, Arabic digits)."""
+    """Extract numeric claims (ranges, leading-dot decimals, units, scientific, Arabic digits, word numbers)."""
     if not text:
         return []
     norm = _normalize_digits(text)
@@ -775,7 +1429,7 @@ def extract_numeric_claims(text: str, *, known_ids: set[str] | None = None) -> l
             )
         )
 
-    # 2. Extract individual numeric tokens.
+    # 2. Extract individual numeric tokens (including Arabic/EN word percentage suffixes).
     for m in _SINGLE_NUM_RE.finditer(norm):
         start, end = m.start(), m.end()
         if _overlaps((start, end), used):
@@ -790,16 +1444,26 @@ def extract_numeric_claims(text: str, *, known_ids: set[str] | None = None) -> l
         scale_raw = m.group("scale") or ""
         inferred_metric = _infer_claim_metric(norm, start, end)
         ambiguous_scale = False
-        if not m.group("pct"):
+        is_pct = bool(m.group("pct"))
+        if not is_pct:
             scale_mode = _classify_spaced_m_suffix(norm, start, end, scale_raw, inferred_metric)
             if scale_mode == "size":
                 end -= len(scale_raw)
                 scale_raw = ""
             elif scale_mode == "ambiguous":
                 ambiguous_scale = True
+            if not scale_raw:
+                end, is_pct = _match_word_pct_suffix(text, end)
         val = _parse_decimal(raw_core, m.group("sci") or "", scale_raw)
+        if not is_pct and not scale_raw and not (m.group("sci") or "") and val is not None:
+            scaled_end, word_scale = _match_digit_word_scale(text, end)
+            if word_scale is not None:
+                scaled_val = val * word_scale
+                if scaled_val.is_finite() and (scaled_val == Decimal("0") or abs(scaled_val.adjusted()) <= _MAX_ABS_EXPONENT):
+                    val = Decimal(int(scaled_val)) if scaled_val == scaled_val.to_integral_value() else scaled_val
+                    end = scaled_end
+                    end, is_pct = _match_word_pct_suffix(text, end)
         overflow = val is None
-        is_pct = bool(m.group("pct"))
         is_curr = bool(
             _CURRENCY_PREFIX_RE.search(norm[max(0, start - 10) : start])
             or _CURRENCY_SUFFIX_RE.match(norm[end : min(len(norm), end + 12)])
@@ -822,8 +1486,49 @@ def extract_numeric_claims(text: str, *, known_ids: set[str] | None = None) -> l
             )
         )
 
+    # 3. Extract spelled-out Arabic & English number words (and word percentages).
+    claims.extend(_extract_word_numeric_claims(text, norm, used))
+
     claims.sort(key=lambda c: c.start)
-    return claims
+
+    # 4. Merge Arabic word-scale + "و" + smaller digit claim (e.g. "ألفين و٥٠٠" -> 2500).
+    merged: list[NumericClaim] = []
+    idx = 0
+    while idx < len(claims):
+        cur = claims[idx]
+        if (
+            idx + 1 < len(claims)
+            and not cur.is_range
+            and not cur.is_percent
+            and not claims[idx + 1].is_range
+            and not claims[idx + 1].is_percent
+            and cur.value is not None
+            and claims[idx + 1].value is not None
+            and cur.value >= Decimal("1000")
+            and Decimal("0") <= claims[idx + 1].value < Decimal("1000")
+            and cur.raw_core
+            and _norm_ar_word(cur.raw_core.split()[-1]) in (_AR_EXACT_SCALES.keys() | _AR_MULT_SCALES.keys())
+            and re.fullmatch(r"\s+و\s*", text[cur.end : claims[idx + 1].start])
+        ):
+            nxt = claims[idx + 1]
+            merged.append(
+                NumericClaim(
+                    start=cur.start,
+                    end=nxt.end,
+                    raw_text=text[cur.start : nxt.end],
+                    value=cur.value + nxt.value,
+                    is_percent=False,
+                    is_currency=cur.is_currency or nxt.is_currency,
+                    is_loss=cur.is_loss,
+                    inferred_metric=cur.inferred_metric or nxt.inferred_metric,
+                    raw_core=text[cur.start : nxt.end],
+                )
+            )
+            idx += 2
+            continue
+        merged.append(cur)
+        idx += 1
+    return merged
 
 
 def _entry_match_type(value: Decimal, is_percent: bool, entry: EvidenceEntry) -> str | None:
@@ -1036,6 +1741,7 @@ def audit_numbers(
 def _merge_report(target: GroundingReport, part: GroundingReport) -> None:
     target.flags.extend(part.flags)
     target.ambiguous_flags.extend(part.ambiguous_flags)
+    target.dropped_constraints.extend(part.dropped_constraints)
     target.claims.extend(part.claims)
 
 
@@ -1093,13 +1799,25 @@ def _record_constraint_entry(
     cv: ClaimVerification,
     val: Any,
     remove_unsupported: bool,
+    *,
+    field_path: str | None = None,
 ) -> None:
     report.claims.append(cv)
     if cv.status == "grounded":
         out[key] = val
     else:
         report.flags.append(cv.claim.raw_text)
-        if not remove_unsupported:
+        if remove_unsupported:
+            report.dropped_constraints.append(
+                {
+                    "field": field_path or key,
+                    "key": key,
+                    "value": val,
+                    "status": cv.status,
+                    "reason": cv.reason,
+                }
+            )
+        else:
             out[key] = val
 
 
@@ -1141,14 +1859,62 @@ def audit_structured(
                 cp = f"{path}.{ks}" if path else ks
                 if role == "constraint_translator" and ks in _CONSTRAINT_NUMERIC_FIELDS:
                     cv = _audit_constraint_value(cp, ks, v, index, user_only=True)
-                    _record_constraint_entry(out, report, ks, cv, v, remove_unsupported_constraints)
+                    _record_constraint_entry(out, report, ks, cv, v, remove_unsupported_constraints, field_path=cp)
+                    continue
+                if role == "constraint_translator" and ks in _CONSTRAINT_ID_LIST_FIELDS and isinstance(v, list):
+                    clean_ids: list[Any] = []
+                    for i, item in enumerate(v):
+                        item_path = f"{cp}[{i}]"
+                        if isinstance(item, str) and item.strip() and (
+                            not index.strict_context or item.strip() in index.known_ids
+                        ):
+                            clean_ids.append(item)  # Preserve exact identifier without rewriting.
+                            continue
+                        reason = (
+                            f"unknown identifier '{item}'"
+                            if isinstance(item, str)
+                            else "invalid identifier type"
+                        )
+                        cv = ClaimVerification(
+                            claim=NumericClaim(start=0, end=0, raw_text=f"{item_path}={item!r}", value=None, raw_core=repr(item)),
+                            status="unknown_identifier",
+                            reason=reason,
+                        )
+                        report.claims.append(cv)
+                        report.flags.append(cv.claim.raw_text)
+                        if remove_unsupported_constraints:
+                            report.dropped_constraints.append(
+                                {
+                                    "field": item_path,
+                                    "key": ks,
+                                    "value": item,
+                                    "status": "unknown_identifier",
+                                    "reason": reason,
+                                }
+                            )
+                        else:
+                            clean_ids.append(item)
+                    out[ks] = clean_ids
                     continue
                 if role == "constraint_translator" and ks == "pinned" and isinstance(v, dict):
                     clean_pins: dict[str, Any] = {}
                     for ad_id, amount in v.items():
                         pp = f"{cp}.{ad_id}"
+                        if index.strict_context and str(ad_id).strip() not in index.known_ids:
+                            reason = f"unknown identifier '{ad_id}'"
+                            cv = ClaimVerification(
+                                claim=NumericClaim(start=0, end=0, raw_text=f"{pp}={amount!r}", value=None, raw_core=repr(amount)),
+                                status="unknown_identifier",
+                                reason=reason,
+                            )
+                            _record_constraint_entry(
+                                clean_pins, report, ad_id, cv, amount, remove_unsupported_constraints, field_path=pp
+                            )
+                            continue
                         cv = _audit_constraint_value(pp, "pinned", amount, index, user_only=True)
-                        _record_constraint_entry(clean_pins, report, ad_id, cv, amount, remove_unsupported_constraints)
+                        _record_constraint_entry(
+                            clean_pins, report, ad_id, cv, amount, remove_unsupported_constraints, field_path=pp
+                        )
                     out[ks] = clean_pins
                     continue
                 if ks == "causes_ranked" and isinstance(v, list):
