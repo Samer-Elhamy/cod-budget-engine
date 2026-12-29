@@ -43,7 +43,7 @@ jobs:
         run: bunx playwright install chromium --with-deps
       - name: Run non-mutating production smoke
         working-directory: frontend
-        run: bunx playwright test -c ../tests/e2e/playwright.config.ts
+        run: bunx playwright test -c playwright.smoke.config.ts
 
   production-smoke-not-configured:
     if: ${{ (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') && (vars.PRODUCTION_URL == '' || vars.API_BASE_URL == '') }}
