@@ -51,6 +51,9 @@ services:
         value: "false"
       - key: ENVIRONMENT
         value: production
+      # Never fall back to deterministic fake LLM responses in production.
+      - key: GATEWAY_MODE
+        value: real
       - key: CORS_ORIGINS
         sync: false
 
