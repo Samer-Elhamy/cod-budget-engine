@@ -91,10 +91,11 @@ def creative(
         {
             "source": "persisted_store_context",
             "selected_discounts": selected_discounts or [],
-            "approved_customer_constraints": customer_constraints or [],
+            "customer_constraints": customer_constraints or [],
             "instruction": (
-                "Use only the supplied discounts and approved customer constraints. "
-                "Do not invent, infer, or replace missing values. Empty arrays mean "
+                "Use only supplied discounts. Treat customer constraints as binding only "
+                "when their status is approved; pending or rejected constraints are context, "
+                "not active restrictions. Do not invent missing values. Empty arrays mean "
                 "there is no confirmed data for that category."
             ),
         }
