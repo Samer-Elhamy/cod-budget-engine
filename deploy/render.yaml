@@ -126,6 +126,76 @@ services:
       - key: CELERY_TASK_ALWAYS_EAGER
         value: "false"
 
+  - type: worker
+    name: cod-budget-beat
+    runtime: docker
+    dockerfilePath: deploy/backend.Dockerfile
+    dockerCommand: celery -A backend.app.worker beat -l info
+    plan: 0.5c-512mb
+    numInstances: 1
+    branch: main
+    autoDeployTrigger: checksPass
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: cod-budget-db
+          property: connectionString
+      - key: APP_DB_ROLE
+        fromDatabase:
+          name: cod-budget-db
+          property: user
+      - key: CELERY_BROKER_URL
+        fromService:
+          name: cod-budget-redis
+          type: keyvalue
+          property: connectionString
+      - key: CELERY_RESULT_BACKEND
+        fromService:
+          name: cod-budget-redis
+          type: keyvalue
+          property: connectionString
+      - key: SECRET_KEY
+        fromService:
+          name: cod-budget-api
+          type: web
+          envVarKey: SECRET_KEY
+      - key: CONNECTOR_CREDENTIALS_KEY
+        fromService:
+          name: cod-budget-api
+          type: web
+          envVarKey: CONNECTOR_CREDENTIALS_KEY
+      - key: PII_SALT
+        fromService:
+          name: cod-budget-api
+          type: web
+          envVarKey: PII_SALT
+      - key: FIRST_SUPERUSER_PASSWORD
+        fromService:
+          name: cod-budget-api
+          type: web
+          envVarKey: FIRST_SUPERUSER_PASSWORD
+      - key: DEMO_STORE_OWNER_PASSWORD
+        fromService:
+          name: cod-budget-api
+          type: web
+          envVarKey: DEMO_STORE_OWNER_PASSWORD
+      - key: DEMO_MEDIA_BUYER_PASSWORD
+        fromService:
+          name: cod-budget-api
+          type: web
+          envVarKey: DEMO_MEDIA_BUYER_PASSWORD
+      - key: DEMO_OPERATOR_PASSWORD
+        fromService:
+          name: cod-budget-api
+          type: web
+          envVarKey: DEMO_OPERATOR_PASSWORD
+      - key: ENVIRONMENT
+        value: production
+      - key: ALLOW_DEMO_DATA
+        value: "false"
+      - key: CELERY_TASK_ALWAYS_EAGER
+        value: "false"
+
   - type: keyvalue
     name: cod-budget-redis
     plan: 256mb
