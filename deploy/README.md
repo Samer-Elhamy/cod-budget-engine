@@ -8,11 +8,11 @@ The Render Blueprint is `deploy/render.yaml`. When creating the Blueprint in Ren
 
 It provisions:
 - `cod-budget-api` — FastAPI web service, with `/api/v1/health` health checks.
-- `cod-budget-worker` — Celery worker.
+- `cod-budget-worker` — Celery worker that consumes queued connector and background tasks.\n- `cod-budget-beat` — single-instance Celery Beat scheduler for the configured weekly planning schedule.
 - `cod-budget-redis` — private Key Value (Redis) service.
 - `cod-budget-db` — PostgreSQL database.
 
-The API and worker both receive `CELERY_BROKER_URL` and `CELERY_RESULT_BACKEND` from the same private Redis service. The worker inherits the API's generated production secrets and required account-password settings so its production configuration validates consistently.
+The API, worker, and Beat scheduler receive `CELERY_BROKER_URL` and `CELERY_RESULT_BACKEND` from the same private Redis service. The worker and Beat scheduler inherit the API's generated production secrets and required account-password settings so their production configuration validates consistently. Keep exactly one Beat instance to avoid duplicate periodic task dispatch.
 
 Both Render application services deploy from `main` only after GitHub checks pass (`autoDeployTrigger: checksPass`). Confirm the Render Blueprint is connected to this repository and that its selected path is `deploy/render.yaml`.
 
