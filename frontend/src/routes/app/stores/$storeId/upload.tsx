@@ -37,7 +37,7 @@ export const Route = createFileRoute("/app/stores/$storeId/upload")({
 
 function UploadPage() {
   const { storeId } = Route.useParams()
-  const { t, direction } = useLanguage()
+  const { t, language, direction } = useLanguage()
   const [kind, setKind] = useState<UploadKind>("orders")
   const [file, setFile] = useState<File | null>(null)
   const [result, setResult] = useState<UploadResult | null>(null)
@@ -122,7 +122,7 @@ function UploadPage() {
                     <TableRow key={index}>
                       <TableCell>{error.row}</TableCell>
                       <TableCell dir="ltr">{error.column}</TableCell>
-                      <TableCell>{error.message_ar}</TableCell>
+                      <TableCell>{language === "ar" ? error.message_ar : error.message_en || "The uploaded data did not pass validation."}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
