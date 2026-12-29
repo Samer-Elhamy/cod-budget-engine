@@ -286,3 +286,150 @@ def test_mock_report_includes_taxonomy_warning_without_disabling_evaluation() ->
     # Reproducible known-cause evaluation remains active (not replaced by smoke-only output).
     assert report["metrics_by_mode"]["d0"]["accuracy_status"] == "EVALUABLE_D0_RULES"
     assert report["metrics_by_mode"]["d0"]["runs_total"] == 7
+
+
+def test_metrics_summary_negative_spend_and_negative_profit() -> None:
+    out, notes = metrics_summary_with_notes(
+        {
+            "summary": {"profit_week": -500.0, "profit_prev": -100.0},
+            "history": [
+                {"week_start": "2025-01-13", "spend": -250.0, "revenue": 100.0, "delivered": 4, "refused": 1}
+            ],
+        }
+    )
+    assert out["profit_week"] == -500.0
+    assert out["profit_prev"] == -100.0
+    assert out["spend"] == -250.0
+    assert out["roas"] is None
+    assert "negative" in notes["roas"]
+
+
+def test_eval_reports_escalation_taxonomy_kb_halting_and_replay_ids(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import os
+    from kb import reload_index
+
+    pb_file = tmp_path / "playbooks.json"
+    pb_file.write_text(
+        json.dumps(
+            [
+                {
+                    "doc_id": "pb_refusal",
+                    "kind": "checklist",
+                    "title": "Refusal Checklist",
+                    "text": "لماذا انخفض الربح هذا الأسبوع؟ فحص الرفض والمقاسات.",
+                    "source_ref": "internal-test-fixture",
+                    "license": "internal",
+                }
+            ],
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+    monkeypatch.setenv("COD_KB_PLAYBOOKS_DIR", str(tmp_path))
+    monkeypatch.setenv("COD_KB_ENABLED", "0")
+    reload_index()
+
+    # L0 low-severity state -> triage skips LLM, no false parse_empty fallback.
+    st_l0 = {"summary": {"profit_week": 1000.0, "profit_prev": 1000.0, "roas": 2.0, "reject_rate": 0.1}}
+    row_l0, err_l0 = eval_diagnosis._run_one(
+        "auto", "__no_cause_control__", [], 42, 6, st_l0, "سؤال بسيط", execution_mode="mock", auto_escalate=True, kb_enabled=False
+    )
+    assert err_l0 is None
+    assert row_l0["escalation_level"] == "L0"
+    assert row_l0["fallback_reason"] is None
+    assert row_l0["llm_steps_executed"] == 0
+    assert row_l0["kb_enabled"] is False
+
+    # L2 severe drop with KB enabled + unapproved cause rejected by taxonomy + real replay_id propagated.
+    st_l2 = {"summary": {"profit_week": 200.0, "profit_prev": 1000.0, "roas": 2.0, "reject_rate": 0.1}}
+    resp_diag = CompletionResult(
+        content=json.dumps(
+            {"causes_ranked": [{"cause_id": "invented_x", "prob": 0.9, "evidence_ar": "bad"}], "recommendation_ar": "r1"}
+        ),
+        model="fake/text-gen", tokens={"in": 10, "out": 12, "cached": 0}, cost_usd=0.0, cached=False, replay_id="rep-d1",
+    )
+    resp_an = CompletionResult(
+        content=json.dumps({"recommendation_ar": "تحليل"}),
+        model="fake/text-gen", tokens={"in": 11, "out": 8, "cached": 0}, cost_usd=0.0, cached=False, replay_id="rep-a1",
+    )
+    with patch("gateway.client.Gateway.complete", side_effect=[resp_diag, resp_an]):
+        row_l2, err_l2 = eval_diagnosis._run_one(
+            "auto", "creative_fatigue", ["creative_fatigue"], 42, 8, st_l2,
+            "لماذا انخفض الربح هذا الأسبوع؟", execution_mode="mock", auto_escalate=True, kb_enabled=True,
+        )
+    assert err_l2 is None
+    assert os.environ["COD_KB_ENABLED"] == "0"  # restored cleanly
+    assert row_l2["escalation_level"] == "L2"
+    assert row_l2["rejected_cause_ids"] == ["invented_x"]
+    assert row_l2["is_unknown_prediction"] is True
+    assert row_l2["kb_enabled"] is True
+    assert row_l2["kb_hits"] >= 1
+    assert row_l2["kb_chars"] > 0
+    assert row_l2["replay_ids"] == ["rep-d1", "rep-a1"]
+
+    summary = eval_diagnosis._summarize_mode("auto", [row_l0, row_l2], execution_mode="mock")
+    assert summary["escalation_summary"]["counts"]["L0"] == 1
+    assert summary["escalation_summary"]["counts"]["L2"] == 1
+    assert summary["taxonomy_summary"]["rejected_cause_ids_count"] == 1
+    assert summary["taxonomy_summary"]["taxonomy_compliance_rate"] == 0.5
+    assert summary["kb_summary"]["kb_enabled"] is True
+    assert summary["kb_summary"]["kb_hits_total"] >= 1
+    assert summary["missing_replay_id_rate"] == 0.0
+    assert summary["halting_summary"]["halting_early_stop_rate"] == 0.0
+
+
+def test_real_mode_fails_closed_without_credentials(monkeypatch: pytest.MonkeyPatch) -> None:
+    for key in ("OPENAI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY", "DEEPSEEK_API_KEY", "ANTHROPIC_API_KEY"):
+        monkeypatch.delenv(key, raising=False)
+    monkeypatch.setenv("GATEWAY_MODELS", "gpt-4o-mini")
+    monkeypatch.delenv("GATEWAY_FAKE_ONLY", raising=False)
+
+    with pytest.raises(RuntimeError, match="GATEWAY_MODE=real"):
+        eval_diagnosis.run_evaluation(execution_mode="real", seeds=[42], modes=["s"])
+
+
+def test_replay_mode_fails_closed_on_missing_fixture(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GATEWAY_REPLAY_DIR", str(tmp_path))
+    monkeypatch.setenv("GATEWAY_LEDGER_DIR", str(tmp_path / "ledger"))
+    st = {"summary": {"profit_week": 1000.0, "profit_prev": 1000.0, "roas": 1.0, "reject_rate": 0.1}}
+    row, err = eval_diagnosis._run_one(
+        "s", "creative_fatigue", ["creative_fatigue"], 42, 8, st, "تشخيص cause", execution_mode="replay"
+    )
+    assert err is not None
+    assert "No replay fixture found" in err["error_message"]
+    assert row["error"] is not None
+    summary = eval_diagnosis._summarize_mode("s", [row], execution_mode="replay")
+    assert summary["exception_rate"] == 1.0
+    assert summary["real_cost_usd"] == 0.0
+
+
+def test_real_mode_records_provider_tokens_and_cost(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key-placeholder")
+    monkeypatch.setenv("GATEWAY_MODELS", "gpt-4o-mini")
+    st = {"summary": {"profit_week": 500.0, "profit_prev": 1000.0, "roas": 1.0, "reject_rate": 0.2}}
+    r1 = CompletionResult(
+        content=json.dumps(
+            {"causes_ranked": [{"cause_id": "creative_fatigue", "prob": 0.65, "evidence_ar": "x"}], "recommendation_ar": "r"}
+        ),
+        model="gpt-4o-mini", tokens={"in": 120, "out": 40, "cached": 10}, cost_usd=0.0012, cached=False, replay_id="rl-1",
+    )
+    r2 = CompletionResult(
+        content=json.dumps({"recommendation_ar": "analysis"}),
+        model="gpt-4o-mini", tokens={"in": 150, "out": 50, "cached": 0}, cost_usd=0.0015, cached=False, replay_id="rl-2",
+    )
+    with patch("gateway.client.Gateway.complete", side_effect=[r1, r2]):
+        row, err = eval_diagnosis._run_one(
+            "s", "creative_fatigue", ["creative_fatigue"], 42, 8, st, "تشخيص cause", execution_mode="real"
+        )
+    assert err is None
+    assert row["tokens_actual"] == {"in": 270, "out": 90, "cached": 10}
+    assert row["cost_usd_actual"] == pytest.approx(0.0027)
+    assert row["replay_ids"] == ["rl-1", "rl-2"]
+
+    summary = eval_diagnosis._summarize_mode("s", [row], execution_mode="real")
+    assert summary["accuracy_status"] == "EVALUABLE_REAL"
+    assert summary["strict_exact_id"]["hit_at_1"] == 1.0
+    assert summary["real_tokens"] == {"token_source": "PROVIDER", "in": 270, "out": 90, "cached": 10}
+    assert summary["real_cost_usd"] == pytest.approx(0.0027)
+    assert summary["mock_diagnostics"] is None
+

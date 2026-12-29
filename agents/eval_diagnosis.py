@@ -1,13 +1,22 @@
-"""Offline/MOCK diagnosis evaluation harness on known development causes only.
+"""Reproducible diagnosis evaluation harness on known development causes only.
 
 Rules enforced by design:
 - Loads ONLY ``sim/causes_known.json`` (never opens sealed or independent sets).
 - Snapshot weeks are pre-committed in ``LOCKED_SNAPSHOT_WEEKS`` before running.
-- Evaluates D0, S, and S+ on identical CRN snapshots and seeds.
+- Evaluates D0, S, and S+ (plus optional ``auto_escalate`` L0-L3 triage) on
+  identical CRN snapshots and seeds.
 - Reports D0 diagnostic accuracy separately (both strict exact-ID and documented
   symptom-proxy mapping); keeps ``agents/d0.py`` rules unmodified.
-- Marks S and S+ accuracy as ``NOT_EVALUABLE_IN_MOCK`` (operational metrics only).
-- Labels every output explicitly as MOCK with ``real_tokens=None`` and ``real_cost_usd=None``.
+- Supports ``execution_mode`` in ``{"mock", "replay", "real"}`` with fail-closed
+  semantics:
+  - ``mock``: offline ``fake/text-gen``; marks S/S+ accuracy as
+    ``NOT_EVALUABLE_IN_MOCK`` with ``real_tokens=None`` and ``real_cost_usd=None``.
+  - ``replay``: fails closed if a replay fixture is missing (recorded in
+    ``failures_and_exceptions``, never replaced with fake output).
+  - ``real``: verifies real provider configuration via ``GatewayConfig.from_env()``
+    before running and fails closed if missing; records real token/cost usage.
+- Reports auto-escalation L0-L3 distribution, taxonomy compliance, KB on/off
+  retrieval telemetry, early-halting metrics, and replay ID coverage.
 - Saves output outside the repository (default under ``/tmp``).
 """
 
@@ -18,9 +27,10 @@ import hashlib
 import json
 import os
 import sys
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
@@ -33,6 +43,7 @@ DEFAULT_OUT_PATH = Path("/tmp/cod_eval_known_mock.json")
 DEFAULT_QUESTION_AR = "لماذا انخفض الربح هذا الأسبوع؟ تشخيص cause"
 DEFAULT_SEEDS = (42, 43, 44)
 DEFAULT_MODES = ("d0", "s", "s_plus")
+EXECUTION_MODES = ("mock", "replay", "real")
 
 # Pre-committed snapshot weeks locked BEFORE running evaluation.
 # Each known cause uses the midpoint of [start_week, min(end_week, 11)].
@@ -86,6 +97,60 @@ MOCK_LIMITATIONS: list[str] = [
     "Known development causes only (sim/causes_known.json); sealed/independent evaluation not run.",
     "profit_week, profit_prev, and cash_collected are None in history-derived metrics_summary.",
 ]
+
+
+@contextmanager
+def _temp_env(overrides: dict[str, str | None]) -> Iterator[None]:
+    prev: dict[str, str | None] = {k: os.environ.get(k) for k in overrides}
+    try:
+        for k, v in overrides.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+        yield
+    finally:
+        for k, v in prev.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+
+
+def _env_for_execution_mode(execution_mode: str, kb_enabled: bool | None) -> dict[str, str | None]:
+    if execution_mode not in EXECUTION_MODES:
+        raise ValueError(f"Unsupported execution_mode={execution_mode!r}; expected one of {EXECUTION_MODES}")
+    env: dict[str, str | None] = {}
+    if execution_mode == "mock":
+        env["GATEWAY_FAKE_ONLY"] = "1"
+        env["GATEWAY_MODE"] = "fake"
+        env["GATEWAY_REPLAY_MODE"] = "0"
+    elif execution_mode == "replay":
+        env["GATEWAY_FAKE_ONLY"] = "0"
+        env["GATEWAY_MODE"] = "replay"
+        env["GATEWAY_REPLAY_MODE"] = "1"
+        env["GATEWAY_ENABLE_REPLAY"] = "1"
+    else:  # real
+        env["GATEWAY_FAKE_ONLY"] = None
+        env["GATEWAY_MODE"] = "real"
+        env["GATEWAY_REPLAY_MODE"] = "0"
+        env["GATEWAY_ENABLE_REPLAY"] = "1"
+    if kb_enabled is not None:
+        env["COD_KB_ENABLED"] = "1" if kb_enabled else "0"
+    return env
+
+
+def _verify_real_gateway_config() -> dict[str, Any]:
+    """Fail closed before executing ``execution_mode='real'`` without real credentials."""
+    from gateway.config import GatewayConfig
+
+    cfg = GatewayConfig.from_env()
+    if cfg.fake_only:
+        raise RuntimeError("execution_mode='real' requires a non-fake LLM provider configuration.")
+    non_fake_models = [m for m in cfg.models if not str(m).startswith("fake/")]
+    if not non_fake_models:
+        raise RuntimeError("execution_mode='real' requires at least one non-fake model in GATEWAY_MODELS.")
+    return {"models": non_fake_models, "replay_dir": cfg.replay_dir, "ledger_dir": cfg.ledger_dir}
 
 
 def load_known_causes(path: Path = KNOWN_CAUSES_PATH) -> list[dict[str, Any]]:
@@ -182,10 +247,13 @@ def build_case_snapshot(case_id: str, seed: int, snapshot_week: int) -> dict[str
     return captured["state"]
 
 
-def _detect_fallback_reason(result: dict[str, Any], mode: str) -> str | None:
+def _detect_fallback_reason(result: dict[str, Any], mode: str, *, auto_escalate: bool = False) -> str | None:
     if mode == "d0" or result.get("blocked"):
         return None
     trace = result.get("agent_trace") or []
+    triage_steps = [s for s in trace if s.get("role") == "triage"]
+    if auto_escalate and triage_steps and triage_steps[0].get("escalation_level") == "L0":
+        return None
     for step in trace:
         if step.get("output_injection_flags"):
             return "output_injection"
@@ -193,10 +261,10 @@ def _detect_fallback_reason(result: dict[str, Any], mode: str) -> str | None:
             return "critic_invalid_response"
         if step.get("critic_rejected"):
             return "critic_rejected"
-    if not trace:
+    llm_steps = [s for s in trace if s.get("step") == "llm" and s.get("role") in ("diagnostician", "analyst")]
+    if not llm_steps:
         return None
-    # Detect silent fallback when LLM steps produced no causes_ranked JSON.
-    if all("causes_ranked" not in str(s.get("content_summary", "")) for s in trace if s.get("role") in ("diagnostician", "analyst")):
+    if all("causes_ranked" not in str(s.get("content_summary", "")) for s in llm_steps):
         return "parse_empty"
     return None
 
@@ -209,16 +277,28 @@ def _run_one(
     snapshot_week: int,
     state: dict[str, Any],
     question: str,
+    *,
+    execution_mode: str = "mock",
+    auto_escalate: bool = False,
+    kb_enabled: bool | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any] | None]:
     from agents import ask_team
     from agents.tools.or_tools import metrics_summary_with_notes
     from gateway.client import reset_gateway
+    import kb
 
     metrics, unavailable_reasons = metrics_summary_with_notes(state)
     snap_hash = _snapshot_hash(state)
-    tenant_id = f"eval_mock_{mode}_{case_id}_{seed}"
+    effective_auto = auto_escalate or mode == "auto"
+    requested_mode = "d0" if mode == "auto" else mode
+    kb_flag = kb.is_kb_enabled() if kb_enabled is None else kb_enabled
+    tenant_prefix = f"eval_{execution_mode}"
+    tenant_id = f"{tenant_prefix}_{mode}_{case_id}_{seed}"
     record: dict[str, Any] = {
         "mode": mode,
+        "effective_mode": None,
+        "execution_mode": execution_mode.upper(),
+        "auto_escalate": effective_auto,
         "case_id": case_id,
         "is_control": case_id == CONTROL_CASE_ID,
         "truth_ids": truth_ids,
@@ -230,47 +310,113 @@ def _run_one(
         "raw_predicted_ids": [],
         "mapped_proxy_ids": [],
         "blocked": False,
+        "security_rejected": False,
         "fallback_reason": None,
+        "escalation_level": None,
+        "triage_reasons": [],
+        "matched_source": None,
+        "agents_planned": [],
+        "rejected_cause_ids": [],
+        "is_unknown_prediction": False,
+        "kb_enabled": kb_flag,
+        "kb_hits": 0,
+        "kb_chars": 0,
+        "kb_injection_flags_count": 0,
+        "halting_stopped_early": False,
+        "halting_max_confidence": None,
+        "llm_steps_executed": 0,
         "critic_executed": False,
         "critic_rejected": False,
         "critic_invalid_response": False,
         "number_flag_count": None,
+        "replay_ids": [],
         "mock_tokens_estimated": None,
+        "tokens_actual": None,
+        "cost_usd_actual": None,
         "error": None,
     }
     failure: dict[str, Any] | None = None
 
-    os.environ["GATEWAY_FAKE_ONLY"] = "1"
-    reset_gateway()
-    try:
-        res = ask_team(question, state, mode=mode, tenant_id=tenant_id)
-    except Exception as exc:  # noqa: BLE001 — record failures without dropping from denominator
-        record["error"] = f"{type(exc).__name__}: {exc}"
-        failure = {
-            "mode": mode,
-            "case_id": case_id,
-            "seed": seed,
-            "error_type": type(exc).__name__,
-            "error_message": str(exc),
-        }
-        return record, failure
+    env_overrides = _env_for_execution_mode(execution_mode, kb_enabled)
+    with _temp_env(env_overrides):
+        reset_gateway()
+        try:
+            res = ask_team(
+                question,
+                state,
+                mode=requested_mode,
+                tenant_id=tenant_id,
+                auto_escalate=effective_auto,
+            )
+        except Exception as exc:  # noqa: BLE001 — record failures without dropping from denominator
+            record["error"] = f"{type(exc).__name__}: {exc}"
+            failure = {
+                "mode": mode,
+                "execution_mode": execution_mode.upper(),
+                "case_id": case_id,
+                "seed": seed,
+                "error_type": type(exc).__name__,
+                "error_message": str(exc),
+            }
+            return record, failure
 
+    record["effective_mode"] = res.get("mode", requested_mode)
     raw_ids = [str(c["cause_id"]) for c in (res.get("causes_ranked") or []) if isinstance(c, dict) and c.get("cause_id")]
     record["raw_predicted_ids"] = raw_ids
-    record["mapped_proxy_ids"] = map_d0_proxy_ids(raw_ids) if mode == "d0" else []
+    record["is_unknown_prediction"] = bool(raw_ids) and all(cid == "unknown" for cid in raw_ids)
+    record["mapped_proxy_ids"] = map_d0_proxy_ids(raw_ids) if record["effective_mode"] == "d0" and not effective_auto else []
     record["blocked"] = bool(res.get("blocked"))
-    record["fallback_reason"] = _detect_fallback_reason(res, mode)
+    record["fallback_reason"] = _detect_fallback_reason(res, str(record["effective_mode"]), auto_escalate=effective_auto)
 
     trace = res.get("agent_trace") or []
+    triage_steps = [s for s in trace if s.get("role") == "triage"]
+    if triage_steps:
+        t0 = triage_steps[0]
+        record["escalation_level"] = t0.get("escalation_level")
+        record["triage_reasons"] = list(t0.get("triage_reasons") or [])
+        record["matched_source"] = t0.get("matched_source")
+        record["agents_planned"] = list(t0.get("agents_planned") or [])
+
+    rejected_ids: list[str] = []
+    for s in trace:
+        for cid in (s.get("rejected_cause_ids") or []):
+            if cid not in rejected_ids:
+                rejected_ids.append(str(cid))
+    record["rejected_cause_ids"] = rejected_ids
+    record["security_rejected"] = any(bool(s.get("security_rejected")) for s in trace)
+
+    llm_steps = [s for s in trace if s.get("step") == "llm"]
+    record["llm_steps_executed"] = len(llm_steps)
+    record["kb_hits"] = sum(int(s.get("kb_hits") or 0) for s in llm_steps)
+    record["kb_chars"] = sum(int(s.get("kb_chars") or 0) for s in llm_steps)
+    record["kb_injection_flags_count"] = sum(len(s.get("kb_injection_flags") or []) for s in llm_steps)
+    record["halting_stopped_early"] = any(bool(s.get("halting_stopped_early")) for s in llm_steps)
+    confs = [
+        float(s["halting_confidence"])
+        for s in llm_steps
+        if isinstance(s.get("halting_confidence"), (int, float)) and not isinstance(s.get("halting_confidence"), bool)
+    ]
+    if confs:
+        record["halting_max_confidence"] = round(max(confs), 4)
+
+    replay_ids = [str(s["replay_id"]) for s in llm_steps if s.get("replay_id")]
+    if not replay_ids and res.get("replay_id"):
+        replay_ids = [str(res["replay_id"])]
+    record["replay_ids"] = replay_ids
+
     critic_steps = [s for s in trace if s.get("role") == "critic"]
     if critic_steps:
         record["critic_executed"] = True
         record["critic_rejected"] = any(bool(s.get("critic_rejected")) for s in critic_steps)
         record["critic_invalid_response"] = any(bool(s.get("critic_invalid_response")) for s in critic_steps)
 
-    if mode in ("s", "s_plus"):
-        record["number_flag_count"] = sum(len(s.get("number_flags") or []) for s in trace)
-        record["mock_tokens_estimated"] = res.get("tokens")
+    if llm_steps or record["effective_mode"] in ("s", "s_plus"):
+        record["number_flag_count"] = sum(len(s.get("number_flags") or []) for s in llm_steps)
+        if execution_mode == "mock":
+            record["mock_tokens_estimated"] = res.get("tokens")
+        else:
+            record["tokens_actual"] = res.get("tokens")
+            record["cost_usd_actual"] = float(res.get("cost_usd") or 0.0)
 
     return record, None
 
@@ -289,17 +435,97 @@ def _summarize_accuracy(rows: list[dict[str, Any]], use_proxy: bool) -> dict[str
     }
 
 
-def _summarize_mode(mode: str, rows: list[dict[str, Any]]) -> dict[str, Any]:
+def _summarize_escalation(non_blocked: list[dict[str, Any]]) -> dict[str, Any] | None:
+    triaged = [r for r in non_blocked if r.get("escalation_level") is not None]
+    if not triaged:
+        return None
+    counts = {"L0": 0, "L1": 0, "L2": 0, "L3": 0}
+    for r in triaged:
+        lvl = str(r["escalation_level"])
+        counts[lvl] = counts.get(lvl, 0) + 1
+    total = len(triaged)
+    return {
+        "counts": counts,
+        "rates": {lvl: round(cnt / total, 4) for lvl, cnt in counts.items()},
+    }
+
+
+def _summarize_taxonomy(non_blocked: list[dict[str, Any]]) -> dict[str, Any]:
+    total = len(non_blocked)
+    if not total:
+        return {
+            "unknown_rate": None,
+            "taxonomy_rejected_runs_rate": None,
+            "rejected_cause_ids_count": 0,
+            "taxonomy_compliance_rate": None,
+        }
+    unknown_runs = sum(1 for r in non_blocked if r.get("is_unknown_prediction"))
+    rejected_runs = sum(1 for r in non_blocked if r.get("rejected_cause_ids"))
+    rejected_total = sum(len(r.get("rejected_cause_ids") or []) for r in non_blocked)
+    return {
+        "unknown_rate": round(unknown_runs / total, 4),
+        "taxonomy_rejected_runs_rate": round(rejected_runs / total, 4),
+        "rejected_cause_ids_count": rejected_total,
+        "taxonomy_compliance_rate": round((total - rejected_runs) / total, 4),
+    }
+
+
+def _summarize_kb(non_blocked: list[dict[str, Any]]) -> dict[str, Any]:
+    total = len(non_blocked)
+    kb_enabled_any = any(bool(r.get("kb_enabled")) for r in non_blocked)
+    hit_runs = sum(1 for r in non_blocked if (r.get("kb_hits") or 0) > 0)
+    return {
+        "kb_enabled": kb_enabled_any,
+        "kb_hit_runs": hit_runs,
+        "kb_hit_rate": round(hit_runs / total, 4) if total else None,
+        "kb_hits_total": sum(int(r.get("kb_hits") or 0) for r in non_blocked),
+        "kb_chars_total": sum(int(r.get("kb_chars") or 0) for r in non_blocked),
+        "kb_injection_flags_total": sum(int(r.get("kb_injection_flags_count") or 0) for r in non_blocked),
+    }
+
+
+def _summarize_halting(non_blocked: list[dict[str, Any]]) -> dict[str, Any]:
+    llm_runs = [r for r in non_blocked if (r.get("llm_steps_executed") or 0) > 0]
+    confs = [float(r["halting_max_confidence"]) for r in llm_runs if r.get("halting_max_confidence") is not None]
+    return {
+        "halting_early_stop_rate": (
+            round(sum(1 for r in llm_runs if r.get("halting_stopped_early")) / len(llm_runs), 4)
+            if llm_runs
+            else None
+        ),
+        "avg_halting_confidence": _avg(confs),
+        "avg_llm_steps": _avg([float(r["llm_steps_executed"]) for r in non_blocked]),
+    }
+
+
+def _summarize_mode(
+    mode: str,
+    rows: list[dict[str, Any]],
+    *,
+    execution_mode: str = "mock",
+) -> dict[str, Any]:
     total = len(rows)
     errors = [r for r in rows if r["error"] is not None]
     blocked = [r for r in rows if r["blocked"]]
     non_blocked = [r for r in rows if r["error"] is None and not r["blocked"]]
     controls = [r for r in non_blocked if r["is_control"]]
+    llm_runs = [r for r in non_blocked if (r.get("llm_steps_executed") or 0) > 0]
+    missing_replay = sum(1 for r in llm_runs if not r.get("replay_ids"))
 
     summary: dict[str, Any] = {
         "runs_total": total,
         "exception_rate": round(len(errors) / total, 4) if total else None,
         "guard_block_rate": round(len(blocked) / total, 4) if total else None,
+        "security_rejected_rate": (
+            round(sum(1 for r in non_blocked if r.get("security_rejected")) / len(non_blocked), 4)
+            if non_blocked
+            else None
+        ),
+        "escalation_summary": _summarize_escalation(non_blocked),
+        "taxonomy_summary": _summarize_taxonomy(non_blocked),
+        "kb_summary": _summarize_kb(non_blocked),
+        "halting_summary": _summarize_halting(non_blocked),
+        "missing_replay_id_rate": round(missing_replay / len(llm_runs), 4) if llm_runs else None,
         "real_tokens": None,
         "real_cost_usd": None,
     }
@@ -328,35 +554,61 @@ def _summarize_mode(mode: str, rows: list[dict[str, Any]]) -> dict[str, Any]:
 
     critic_runs = [r for r in non_blocked if r["critic_executed"]]
     flagged_runs = [r for r in non_blocked if (r["number_flag_count"] or 0) > 0]
-    mock_in = sum((r["mock_tokens_estimated"] or {}).get("in", 0) for r in non_blocked)
-    mock_out = sum((r["mock_tokens_estimated"] or {}).get("out", 0) for r in non_blocked)
-    mock_cached = sum((r["mock_tokens_estimated"] or {}).get("cached", 0) for r in non_blocked)
+    critic_applicable = mode in ("s_plus", "auto") and bool(critic_runs)
+
+    if execution_mode == "mock":
+        mock_in = sum((r["mock_tokens_estimated"] or {}).get("in", 0) for r in non_blocked)
+        mock_out = sum((r["mock_tokens_estimated"] or {}).get("out", 0) for r in non_blocked)
+        mock_cached = sum((r["mock_tokens_estimated"] or {}).get("cached", 0) for r in non_blocked)
+        accuracy_status = "NOT_EVALUABLE_IN_MOCK"
+        strict_metrics = None
+        proxy_metrics = None
+        ctrl_fp_rate = None
+        mock_diag: dict[str, Any] | None = {
+            "token_source": "MOCK_ESTIMATE",
+            "mock_tokens_in_total": mock_in,
+            "mock_tokens_out_total": mock_out,
+            "mock_tokens_cached_total": mock_cached,
+        }
+    else:
+        actual_in = sum((r["tokens_actual"] or {}).get("in", 0) for r in non_blocked)
+        actual_out = sum((r["tokens_actual"] or {}).get("out", 0) for r in non_blocked)
+        actual_cached = sum((r["tokens_actual"] or {}).get("cached", 0) for r in non_blocked)
+        actual_cost = round(sum(float(r["cost_usd_actual"] or 0.0) for r in non_blocked), 8)
+        ctrl_fp = [r for r in controls if any(cid != "unknown" for cid in r["raw_predicted_ids"])]
+        accuracy_status = f"EVALUABLE_{execution_mode.upper()}"
+        strict_metrics = _summarize_accuracy(rows, use_proxy=False)
+        proxy_metrics = None
+        ctrl_fp_rate = round(len(ctrl_fp) / len(controls), 4) if controls else None
+        summary["real_tokens"] = {
+            "token_source": "PROVIDER" if execution_mode == "real" else "PROVIDER_OR_REPLAY",
+            "in": actual_in,
+            "out": actual_out,
+            "cached": actual_cached,
+        }
+        summary["real_cost_usd"] = actual_cost
+        mock_diag = None
 
     summary.update(
         {
-            "accuracy_status": "NOT_EVALUABLE_IN_MOCK",
-            "strict_exact_id": None,
-            "documented_proxy_map": None,
-            "control_false_positive_rate": None,
+            "accuracy_status": accuracy_status,
+            "strict_exact_id": strict_metrics,
+            "documented_proxy_map": proxy_metrics,
+            "control_false_positive_rate": ctrl_fp_rate,
             "d0_fallback_rate": round(len(fallbacks) / len(non_blocked), 4) if non_blocked else None,
             "d0_fallback_breakdown": fb_breakdown,
             "critic_reject_rate": (
                 round(sum(1 for r in critic_runs if r["critic_rejected"]) / len(critic_runs), 4)
-                if mode == "s_plus" and critic_runs
+                if critic_applicable
                 else None
             ),
             "critic_parse_fail_rate": (
                 round(sum(1 for r in critic_runs if r["critic_invalid_response"]) / len(critic_runs), 4)
-                if mode == "s_plus" and critic_runs
+                if critic_applicable
                 else None
             ),
             "number_flag_rate": round(len(flagged_runs) / len(non_blocked), 4) if non_blocked else None,
-            "mock_diagnostics": {
-                "token_source": "MOCK_ESTIMATE",
-                "mock_tokens_in_total": mock_in,
-                "mock_tokens_out_total": mock_out,
-                "mock_tokens_cached_total": mock_cached,
-            },
+            "mock_diagnostics": mock_diag,
         }
     )
     return summary
@@ -373,42 +625,89 @@ def validate_output_path(out_path: Path, *, allow_repo_output: bool = False) -> 
     return resolved
 
 
-def run_mock_evaluation(
+def run_evaluation(
     *,
+    execution_mode: str = "mock",
     seeds: list[int] | tuple[int, ...] = DEFAULT_SEEDS,
     modes: list[str] | tuple[str, ...] = DEFAULT_MODES,
     question: str = DEFAULT_QUESTION_AR,
     known_causes_path: Path = KNOWN_CAUSES_PATH,
+    auto_escalate: bool = False,
+    kb_enabled: bool | None = None,
 ) -> dict[str, Any]:
-    """Run reproducible MOCK evaluation across known development causes + no-cause control."""
-    known = load_known_causes(known_causes_path)
-    cases: list[tuple[str, list[str]]] = [(str(c["id"]), [str(c["id"])]) for c in known]
-    cases.append((CONTROL_CASE_ID, []))
+    """Run reproducible evaluation across known dev causes + no-cause control."""
+    if execution_mode not in EXECUTION_MODES:
+        raise ValueError(f"Unsupported execution_mode={execution_mode!r}; expected one of {EXECUTION_MODES}")
 
-    all_rows: list[dict[str, Any]] = []
-    failures: list[dict[str, Any]] = []
+    real_cfg: dict[str, Any] | None = None
+    env_overrides = _env_for_execution_mode(execution_mode, kb_enabled)
+    with _temp_env(env_overrides):
+        if execution_mode == "real":
+            real_cfg = _verify_real_gateway_config()
 
-    for case_id, truth_ids in cases:
-        if case_id not in LOCKED_SNAPSHOT_WEEKS:
-            raise ValueError(f"Missing pre-committed snapshot week for case_id={case_id}")
-        snap_week = LOCKED_SNAPSHOT_WEEKS[case_id]
-        for seed in seeds:
-            state = build_case_snapshot(case_id, seed, snap_week)
-            for mode in modes:
-                row, err = _run_one(mode, case_id, truth_ids, seed, snap_week, state, question)
-                all_rows.append(row)
-                if err is not None:
-                    failures.append(err)
+        known = load_known_causes(known_causes_path)
+        cases: list[tuple[str, list[str]]] = [(str(c["id"]), [str(c["id"])]) for c in known]
+        cases.append((CONTROL_CASE_ID, []))
+
+        all_rows: list[dict[str, Any]] = []
+        failures: list[dict[str, Any]] = []
+
+        for case_id, truth_ids in cases:
+            if case_id not in LOCKED_SNAPSHOT_WEEKS:
+                raise ValueError(f"Missing pre-committed snapshot week for case_id={case_id}")
+            snap_week = LOCKED_SNAPSHOT_WEEKS[case_id]
+            for seed in seeds:
+                state = build_case_snapshot(case_id, seed, snap_week)
+                for mode in modes:
+                    row, err = _run_one(
+                        mode,
+                        case_id,
+                        truth_ids,
+                        seed,
+                        snap_week,
+                        state,
+                        question,
+                        execution_mode=execution_mode,
+                        auto_escalate=auto_escalate,
+                        kb_enabled=kb_enabled,
+                    )
+                    all_rows.append(row)
+                    if err is not None:
+                        failures.append(err)
 
     metrics_by_mode = {
-        mode: _summarize_mode(mode, [r for r in all_rows if r["mode"] == mode]) for mode in modes
+        mode: _summarize_mode(
+            mode,
+            [r for r in all_rows if r["mode"] == mode],
+            execution_mode=execution_mode,
+        )
+        for mode in modes
     }
 
+    is_mock = execution_mode == "mock"
+    provider_label = (
+        "fake/text-gen"
+        if is_mock
+        else (",".join(real_cfg["models"]) if real_cfg else "replay-fixtures")
+    )
+    real_tokens_total: dict[str, Any] | None = None
+    real_cost_total: float | None = None
+    if not is_mock:
+        non_err_modes = [m for m in metrics_by_mode.values() if isinstance(m.get("real_tokens"), dict)]
+        real_tokens_total = {
+            "in": sum(int(m["real_tokens"]["in"]) for m in non_err_modes),
+            "out": sum(int(m["real_tokens"]["out"]) for m in non_err_modes),
+            "cached": sum(int(m["real_tokens"]["cached"]) for m in non_err_modes),
+        }
+        real_cost_total = round(sum(float(m.get("real_cost_usd") or 0.0) for m in metrics_by_mode.values()), 8)
+
     return {
-        "execution_mode": "MOCK",
-        "is_mock": True,
-        "provider": "fake/text-gen",
+        "execution_mode": execution_mode.upper(),
+        "is_mock": is_mock,
+        "provider": provider_label,
         "dataset": "known_dev",
+        "auto_escalate": auto_escalate,
+        "kb_enabled_override": kb_enabled,
         "known_causes_count": len(known),
         "includes_no_cause_control": True,
         "locked_snapshot_weeks": dict(LOCKED_SNAPSHOT_WEEKS),
@@ -418,9 +717,9 @@ def run_mock_evaluation(
         "seeds": list(seeds),
         "modes": list(modes),
         "question": question,
-        "real_tokens": None,
-        "real_cost_usd": None,
-        "mock_limitations": list(MOCK_LIMITATIONS),
+        "real_tokens": real_tokens_total,
+        "real_cost_usd": real_cost_total,
+        "mock_limitations": list(MOCK_LIMITATIONS) if is_mock else [],
         "generated_at_utc": datetime.now(UTC).isoformat(),
         "metrics_by_mode": metrics_by_mode,
         "failures_and_exceptions": failures,
@@ -428,26 +727,67 @@ def run_mock_evaluation(
     }
 
 
+def run_mock_evaluation(
+    *,
+    seeds: list[int] | tuple[int, ...] = DEFAULT_SEEDS,
+    modes: list[str] | tuple[str, ...] = DEFAULT_MODES,
+    question: str = DEFAULT_QUESTION_AR,
+    known_causes_path: Path = KNOWN_CAUSES_PATH,
+    auto_escalate: bool = False,
+    kb_enabled: bool | None = None,
+) -> dict[str, Any]:
+    """Backwards-compatible wrapper for offline MOCK evaluation."""
+    return run_evaluation(
+        execution_mode="mock",
+        seeds=seeds,
+        modes=modes,
+        question=question,
+        known_causes_path=known_causes_path,
+        auto_escalate=auto_escalate,
+        kb_enabled=kb_enabled,
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Offline MOCK diagnosis evaluation on known dev causes.")
+    parser = argparse.ArgumentParser(description="Diagnosis evaluation on known dev causes only.")
+    parser.add_argument("--execution-mode", choices=EXECUTION_MODES, default="mock", help="Evaluation execution mode.")
     parser.add_argument("--seeds", default="42,43,44", help="Comma-separated CRN seeds.")
-    parser.add_argument("--modes", default="d0,s,s_plus", help="Comma-separated modes.")
+    parser.add_argument("--modes", default="d0,s,s_plus", help="Comma-separated modes (d0, s, s_plus, auto).")
+    parser.add_argument("--auto-escalate", action="store_true", help="Enable L0-L3 triage routing.")
+    parser.add_argument("--kb", choices=("inherit", "on", "off"), default="inherit", help="Control COD_KB_ENABLED.")
     parser.add_argument("--out", default=str(DEFAULT_OUT_PATH), help="Output JSON path (must be outside repo).")
     parser.add_argument("--question", default=DEFAULT_QUESTION_AR, help="Diagnosis prompt used across all modes.")
     args = parser.parse_args(argv)
 
-    os.environ["GATEWAY_FAKE_ONLY"] = "1"
     os.environ.setdefault("GATEWAY_LEDGER_DIR", "/tmp/cod_eval_ledger")
     os.environ.setdefault("GATEWAY_REPLAY_DIR", "/tmp/cod_eval_vcr")
 
     out_path = validate_output_path(Path(args.out))
     seeds = [int(s.strip()) for s in args.seeds.split(",") if s.strip()]
     modes = [m.strip() for m in args.modes.split(",") if m.strip()]
+    kb_override = None if args.kb == "inherit" else (args.kb == "on")
 
-    report = run_mock_evaluation(seeds=seeds, modes=modes, question=args.question)
+    report = run_evaluation(
+        execution_mode=args.execution_mode,
+        seeds=seeds,
+        modes=modes,
+        question=args.question,
+        auto_escalate=args.auto_escalate,
+        kb_enabled=kb_override,
+    )
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-    print(json.dumps({"out": str(out_path), "execution_mode": "MOCK", "metrics_by_mode": report["metrics_by_mode"]}, ensure_ascii=False, indent=2))
+    print(
+        json.dumps(
+            {
+                "out": str(out_path),
+                "execution_mode": report["execution_mode"],
+                "metrics_by_mode": report["metrics_by_mode"],
+            },
+            ensure_ascii=False,
+            indent=2,
+        )
+    )
     return 0
 
 

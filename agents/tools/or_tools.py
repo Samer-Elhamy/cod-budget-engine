@@ -100,8 +100,10 @@ def _derive_from_history(state: dict[str, Any]) -> tuple[dict[str, float | None]
 
     if total_rev is None:
         reasons["roas"] = "no numeric revenue values in latest history week"
-    elif total_spend is None or total_spend <= 0.0:
+    elif total_spend is None or total_spend == 0.0:
         reasons["roas"] = "spend is missing or zero in latest history week"
+    elif total_spend < 0.0:
+        reasons["roas"] = "spend is negative in latest history week"
     else:
         derived["roas"] = round(total_rev / total_spend, 6)
 

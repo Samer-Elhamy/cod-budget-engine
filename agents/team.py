@@ -93,12 +93,15 @@ def _run_linear_team(
         user = question if role == "diagnostician" else json.dumps(merged, ensure_ascii=False)
         out, tr = run_agent_step(role, user, state, tool_results, tenant_id, pf)
         trace.append(tr)
+        if tr.get("replay_id"):
+            replay_id = str(tr["replay_id"])
         halting.record_tokens(tr["tokens_in"], tr["tokens_out"])
 
         # Block inter-agent prompt injection / secret leakage before forwarding to the next role.
         out_check = guard.check_agent_output(out)
         if not out_check["safe"]:
             tr["output_injection_flags"] = out_check["findings"]
+            tr["security_rejected"] = True
             security_rejected = True
             halting.confidence = 0.0
             break
@@ -110,6 +113,7 @@ def _run_linear_team(
                 tr["critic_issues"] = list(out.get("issues") or [])
                 if "ok" not in out or not isinstance(out.get("ok"), bool):
                     tr["critic_invalid_response"] = True
+                tr["security_rejected"] = True
                 security_rejected = True
                 halting.confidence = 0.0
                 break
@@ -147,7 +151,10 @@ def _run_linear_team(
     for t in trace:
         tokens["in"] += t.get("tokens_in", 0)
         tokens["out"] += t.get("tokens_out", 0)
-        if t.get("cached"):
+        cached_tok = int(t.get("tokens_cached", 0) or 0)
+        if cached_tok:
+            tokens["cached"] += cached_tok
+        elif t.get("cached"):
             tokens["cached"] += t.get("tokens_in", 0) + t.get("tokens_out", 0)
         cost += t.get("cost_usd", 0.0)
     return merged, trace, tokens, cost, replay_id, rejected_cause_ids
