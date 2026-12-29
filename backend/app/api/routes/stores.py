@@ -120,18 +120,21 @@ def _creative_context(session: SessionDep, store: Any) -> dict[str, Any]:
         if isinstance(item, dict) and item.get("product_id") is not None
     ]
 
-    approved_messages = session.exec(
+    customer_messages = session.exec(
         select(ClientMessage)
         .where(
             ClientMessage.tenant_id == store.tenant_id,
             ClientMessage.store_id == store.id,
-            ClientMessage.status == "approved",
         )
         .order_by(ClientMessage.created_at.desc())
     ).all()
     customer_constraints = [
-        {"message_id": str(message.id), "constraints": dict(message.constraints or {})}
-        for message in approved_messages
+        {
+            "message_id": str(message.id),
+            "status": message.status,
+            "constraints": dict(message.constraints or {}),
+        }
+        for message in customer_messages
         if isinstance(message.constraints, dict) and message.constraints
     ]
     return {
