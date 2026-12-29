@@ -19,7 +19,7 @@ The API, worker, and Beat services deploy from `main` only after GitHub checks p
 
 Set `CORS_ORIGINS` on the Render API service to the exact public Netlify site origin, for example `https://your-site.netlify.app`. Add any production custom domain as another comma-separated origin. Do not include API paths.
 
-The API Blueprint forces `GATEWAY_MODE=real` so missing provider credentials cannot silently switch customer requests to the deterministic fake LLM. Add at least one provider key directly to the Render API service as a secret: `GEMINI_API_KEY` or `GOOGLE_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, or `ANTHROPIC_API_KEY`. The gateway tries its configured model cascade; ensure the selected model has a matching provider credential. Do not put provider keys in Git or in a `VITE_*` variable. LLM requests will fail closed until a valid provider key and compatible model are configured.
+The API Blueprint forces `GATEWAY_MODE=real` so missing provider credentials cannot silently switch customer requests to the deterministic fake LLM. Add at least one provider key directly to the Render API service as a secret: `GEMINI_API_KEY` or `GOOGLE_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, . For Anthropic, also set `ANTHROPIC_API_KEY` and explicitly configure `GATEWAY_MODELS` with an Anthropic model. The gateway tries its configured model cascade; ensure the selected model has a matching provider credential. Do not put provider keys in Git or in a `VITE_*` variable. LLM requests will fail closed until a valid provider key and compatible model are configured.
 
 ## Netlify frontend
 
