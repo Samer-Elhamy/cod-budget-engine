@@ -8,7 +8,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from kb.models import KbDocument
+from kb.models import ALLOWED_STATUSES, FORBIDDEN_METADATA_KEYS, KbDocument, contains_forbidden_key
 from privacy.scrub import scrub_text
 
 _URL_PATH_RE = re.compile(r"https?://[^\s?#)]+", re.IGNORECASE)
@@ -78,6 +78,23 @@ DEFAULT_PLAYBOOKS_DIR = REPO_ROOT / "kb" / "playbooks"
 PLAYBOOKS_DIR_ENV = "COD_KB_PLAYBOOKS_DIR"
 
 ALLOWED_KINDS = frozenset({"playbook", "checklist", "glossary", "guideline"})
+ALLOWED_TOP_LEVEL_KEYS = frozenset(
+    {
+        "doc_id",
+        "kind",
+        "title",
+        "text",
+        "source_ref",
+        "license",
+        "language",
+        "tags",
+        "metadata",
+        "status",
+        "version",
+        "approved_by",
+        "approved_at",
+    }
+)
 _FORBIDDEN_PATH_TOKENS = ("causes_known", "causes_sealed", "seed_demo", "sealed")
 
 
@@ -110,8 +127,25 @@ def validate_kb_path(path: Path) -> Path:
 def _parse_entry(raw: dict[str, Any], origin_file: Path) -> KbDocument:
     if not isinstance(raw, dict):
         raise ValueError(f"Invalid KB entry (expected object) in {origin_file}")
-    doc_id = str(raw.get("doc_id") or "").strip()
-    kind = str(raw.get("kind") or "playbook").strip().lower()
+
+    for key in raw:
+        if isinstance(key, str) and key.strip().lower() in FORBIDDEN_METADATA_KEYS:
+            raise ValueError(f"Forbidden field '{key}' in {origin_file}")
+    unknown_keys = sorted(k for k in raw if k not in ALLOWED_TOP_LEVEL_KEYS)
+    if unknown_keys:
+        raise ValueError(
+            f"Unknown KB document field(s) {unknown_keys} in {origin_file}; "
+            f"allowed={sorted(ALLOWED_TOP_LEVEL_KEYS)}"
+        )
+
+    doc_id = str(raw.get("doc_id") or "").strip() if isinstance(raw.get("doc_id"), str) else ""
+    kind_raw = raw.get("kind")
+    if kind_raw is None:
+        kind = "playbook"
+    elif isinstance(kind_raw, str):
+        kind = kind_raw.strip().lower()
+    else:
+        raise ValueError(f"Invalid KB kind type {type(kind_raw).__name__} in {origin_file}")
     if kind not in ALLOWED_KINDS:
         raise ValueError(f"Unsupported KB kind '{kind}' in {origin_file}; allowed={sorted(ALLOWED_KINDS)}")
 
@@ -121,15 +155,63 @@ def _parse_entry(raw: dict[str, Any], origin_file: Path) -> KbDocument:
     _reject_surviving_url_path_pii(source_ref, doc_id=doc_id, origin_file=origin_file)
     license_id = str(raw.get("license") or "").strip()
     language = str(raw.get("language") or "ar").strip()
-    tags_raw = raw.get("tags") or ()
-    tags = (
-        tuple(scrub_text(str(t).strip()) for t in tags_raw if str(t).strip())
-        if isinstance(tags_raw, (list, tuple))
-        else ()
-    )
-    meta_raw = raw.get("metadata") if isinstance(raw.get("metadata"), dict) else {}
-    metadata = _scrub_value(dict(meta_raw))
+
+    if "tags" in raw:
+        tags_raw = raw["tags"]
+        if not isinstance(tags_raw, (list, tuple)):
+            raise ValueError(f"KB document '{doc_id}' tags must be a list of non-empty strings in {origin_file}")
+        cleaned_tags: list[str] = []
+        for idx, item in enumerate(tags_raw):
+            if not isinstance(item, str) or not item.strip():
+                raise ValueError(f"KB document '{doc_id}' tags[{idx}] must be a non-empty string in {origin_file}")
+            cleaned_tags.append(scrub_text(item.strip()))
+        tags = tuple(cleaned_tags)
+    else:
+        tags = ()
+
+    if "metadata" in raw:
+        meta_raw = raw["metadata"]
+        if not isinstance(meta_raw, dict):
+            raise ValueError(f"KB document '{doc_id}' metadata must be a JSON object in {origin_file}")
+        forbidden_meta = contains_forbidden_key(meta_raw)
+        if forbidden_meta is not None:
+            raise ValueError(
+                f"Forbidden key '{forbidden_meta}' inside metadata of KB document '{doc_id}' in {origin_file}"
+            )
+        metadata = _scrub_value(dict(meta_raw))
+    else:
+        metadata = {}
     metadata.setdefault("origin_file", origin_file.name)
+
+    if "status" not in raw or raw["status"] is None:
+        # Missing status never implicitly grants approval.
+        status = "draft"
+    elif isinstance(raw["status"], str):
+        status = raw["status"].strip().lower()
+        if status not in ALLOWED_STATUSES:
+            raise ValueError(
+                f"Invalid KB status {raw['status']!r} in {origin_file}; allowed={sorted(ALLOWED_STATUSES)}"
+            )
+    else:
+        raise ValueError(f"KB document '{doc_id}' status must be a string in {origin_file}")
+
+    version: str | None = None
+    if "version" in raw and raw["version"] is not None:
+        if not isinstance(raw["version"], str) or not raw["version"].strip():
+            raise ValueError(f"KB document '{doc_id}' version must be a non-empty string in {origin_file}")
+        version = raw["version"].strip()
+
+    approved_by: str | None = None
+    if "approved_by" in raw and raw["approved_by"] is not None:
+        if not isinstance(raw["approved_by"], str) or not raw["approved_by"].strip():
+            raise ValueError(f"KB document '{doc_id}' approved_by must be a non-empty string in {origin_file}")
+        approved_by = raw["approved_by"].strip()
+
+    approved_at: str | None = None
+    if "approved_at" in raw and raw["approved_at"] is not None:
+        if not isinstance(raw["approved_at"], str) or not raw["approved_at"].strip():
+            raise ValueError(f"KB document '{doc_id}' approved_at must be a non-empty ISO-8601 string in {origin_file}")
+        approved_at = raw["approved_at"].strip()
 
     doc = KbDocument(
         doc_id=doc_id,
@@ -141,6 +223,10 @@ def _parse_entry(raw: dict[str, Any], origin_file: Path) -> KbDocument:
         language=language,
         tags=tags,
         metadata=metadata,
+        status=status,
+        version=version,
+        approved_by=approved_by,
+        approved_at=approved_at,
     )
     doc.validate()
     return doc
@@ -163,7 +249,7 @@ def load_playbook_file(path: Path) -> list[KbDocument]:
     return docs
 
 
-def load_documents(playbooks_dir: Path | None = None) -> list[KbDocument]:
+def load_documents(playbooks_dir: Path | None = None, *, approved_only: bool = False) -> list[KbDocument]:
     """Load all validated playbook JSON files from ``playbooks_dir`` (empty dir -> [])."""
     target = Path(playbooks_dir) if playbooks_dir is not None else DEFAULT_PLAYBOOKS_DIR
     resolved_dir = validate_kb_path(target)
@@ -179,7 +265,8 @@ def load_documents(playbooks_dir: Path | None = None) -> list[KbDocument]:
             if doc.doc_id in seen_ids:
                 raise ValueError(f"Duplicate KB doc_id '{doc.doc_id}' in {json_path}")
             seen_ids.add(doc.doc_id)
-            docs.append(doc)
+            if not approved_only or doc.is_approved:
+                docs.append(doc)
     docs.sort(key=lambda d: d.doc_id)
     return docs
 
@@ -190,6 +277,6 @@ def configured_playbooks_dir() -> Path:
     return Path(env_dir) if env_dir else DEFAULT_PLAYBOOKS_DIR
 
 
-def load_default_documents() -> list[KbDocument]:
-    """Load validated playbooks from the configured directory."""
-    return load_documents(configured_playbooks_dir())
+def load_default_documents(*, approved_only: bool = True) -> list[KbDocument]:
+    """Load validated playbooks from the configured directory (approved only by default)."""
+    return load_documents(configured_playbooks_dir(), approved_only=approved_only)

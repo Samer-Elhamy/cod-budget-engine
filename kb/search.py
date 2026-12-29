@@ -137,8 +137,9 @@ def search_with_audit(
     k: int = MAX_RESULTS,
     *,
     min_score: float = DEFAULT_MIN_SCORE,
+    approved_only: bool = True,
 ) -> tuple[list[SearchHit], list[str]]:
-    """Deterministic lexical search capped at MAX_RESULTS with injection quarantine."""
+    """Deterministic lexical search capped at MAX_RESULTS with approval gate and injection quarantine."""
     effective_k = max(0, min(int(k), MAX_RESULTS))
     if effective_k == 0 or not index.documents:
         return [], []
@@ -149,6 +150,8 @@ def search_with_audit(
     candidates: list[SearchHit] = []
     audit_flags: list[str] = []
     for i, doc in enumerate(index.documents):
+        if approved_only and not doc.is_approved:
+            continue
         score, matched = _score_query(index, i, terms)
         if score <= 0.0 or score < min_score:
             continue
@@ -175,7 +178,8 @@ def search(
     k: int = MAX_RESULTS,
     *,
     min_score: float = DEFAULT_MIN_SCORE,
+    approved_only: bool = True,
 ) -> list[SearchHit]:
-    """Deterministic lexical search returning at most MAX_RESULTS safe hits."""
-    hits, _ = search_with_audit(index, query, k=k, min_score=min_score)
+    """Deterministic lexical search returning at most MAX_RESULTS safe approved hits."""
+    hits, _ = search_with_audit(index, query, k=k, min_score=min_score, approved_only=approved_only)
     return hits

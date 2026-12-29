@@ -115,6 +115,10 @@ def test_l0_predefined_kb_hit_skips_agents(tmp_path: Path, monkeypatch: pytest.M
                     "text": "دليل إرشادي لفحص العائد الإعلاني ROAS عند وجود إشارة ضعف.",
                     "source_ref": "internal-test-fixture",
                     "license": "internal",
+                    "status": "approved",
+                    "version": "1.0.0",
+                    "approved_by": "synthetic-test-reviewer",
+                    "approved_at": "2026-01-01T00:00:00Z",
                 }
             ],
             ensure_ascii=False,
@@ -363,6 +367,10 @@ def test_kb_match_never_downgrades_catastrophic_roas(
                     "text": "فحص العائد الإعلاني ROAS صفر",
                     "source_ref": "internal-test-fixture",
                     "license": "internal",
+                    "status": "approved",
+                    "version": "1.0.0",
+                    "approved_by": "synthetic-test-reviewer",
+                    "approved_at": "2026-01-01T00:00:00Z",
                 }
             ],
             ensure_ascii=False,

@@ -7,13 +7,14 @@ from pathlib import Path
 from typing import Any
 
 from kb.loader import PLAYBOOKS_DIR_ENV, configured_playbooks_dir
-from kb.models import KbDocument, SearchHit
+from kb.models import ALLOWED_STATUSES, KbDocument, SearchHit
 from kb.search import DEFAULT_MIN_SCORE, MAX_RESULTS, KbIndex, build_index, search as _search, search_with_audit
 
 KB_ENABLED_ENV = "COD_KB_ENABLED"
 MAX_EXCERPT_CHARS = 400
 
 __all__ = [
+    "ALLOWED_STATUSES",
     "DEFAULT_MIN_SCORE",
     "KB_ENABLED_ENV",
     "MAX_EXCERPT_CHARS",
@@ -64,8 +65,8 @@ def search(
     *,
     min_score: float = DEFAULT_MIN_SCORE,
 ) -> list[SearchHit]:
-    """Deterministic lexical search capped at MAX_RESULTS safe hits (no embeddings)."""
-    return _search(_ensure_index(), query, k=k, min_score=min_score)
+    """Deterministic lexical search capped at MAX_RESULTS safe approved hits (no embeddings)."""
+    return _search(_ensure_index(), query, k=k, min_score=min_score, approved_only=True)
 
 
 def format_hits_for_prompt(hits: list[SearchHit]) -> list[dict[str, Any]]:
@@ -93,6 +94,6 @@ def retrieve_for_agent(
     k: int = MAX_RESULTS,
     min_score: float = DEFAULT_MIN_SCORE,
 ) -> tuple[list[dict[str, Any]], list[str]]:
-    """Retrieve bounded, safe, source-tagged KB context for agent prompt fencing."""
-    hits, audit_flags = search_with_audit(_ensure_index(), query, k=k, min_score=min_score)
+    """Retrieve bounded, safe, approved, source-tagged KB context for agent prompt fencing."""
+    hits, audit_flags = search_with_audit(_ensure_index(), query, k=k, min_score=min_score, approved_only=True)
     return format_hits_for_prompt(hits), audit_flags

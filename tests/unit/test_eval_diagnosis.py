@@ -319,6 +319,10 @@ def test_eval_reports_escalation_taxonomy_kb_halting_and_replay_ids(tmp_path: Pa
                     "text": "لماذا انخفض الربح هذا الأسبوع؟ فحص الرفض والمقاسات.",
                     "source_ref": "internal-test-fixture",
                     "license": "internal",
+                    "status": "approved",
+                    "version": "1.0.0",
+                    "approved_by": "synthetic-test-reviewer",
+                    "approved_at": "2026-01-01T00:00:00Z",
                 }
             ],
             ensure_ascii=False,

@@ -32,6 +32,10 @@ def _make_doc(
     license_id: str = "MIT",
     tags: tuple[str, ...] = (),
     metadata: dict | None = None,
+    status: str = "approved",
+    version: str | None = "1.0.0",
+    approved_by: str | None = "synthetic-test-reviewer",
+    approved_at: str | None = "2026-01-01T00:00:00Z",
 ) -> KbDocument:
     return KbDocument(
         doc_id=doc_id,
@@ -42,6 +46,10 @@ def _make_doc(
         license=license_id,
         tags=tags,
         metadata=metadata or {},
+        status=status,
+        version=version,
+        approved_by=approved_by,
+        approved_at=approved_at,
     )
 
 
@@ -242,6 +250,10 @@ def test_agent_integration_flag_off_by_default_and_diagnostician_only(
             "text": "عند زيادة الرفض راجع سرعة التوصيل وتأكيد الهاتف.",
             "source_ref": "synthetic://unit-test/delivery-v1",
             "license": "CC0-1.0",
+            "status": "approved",
+            "version": "1.0.0",
+            "approved_by": "synthetic-test-reviewer",
+            "approved_at": "2026-01-01T00:00:00Z",
         }
     ]
     _write_playbook_file(tmp_path / "playbooks.json", fixture)
@@ -303,6 +315,10 @@ def test_kb_numbers_do_not_ground_number_guard(tmp_path: Path, monkeypatch: pyte
             "text": "مثال افتراضي: متوسط التكلفة 98765 جنيه ونسبة الرفض 47%.",
             "source_ref": "synthetic://unit-test/numbers",
             "license": "MIT",
+            "status": "approved",
+            "version": "1.0.0",
+            "approved_by": "synthetic-test-reviewer",
+            "approved_at": "2026-01-01T00:00:00Z",
         }
     ]
     _write_playbook_file(tmp_path / "num.json", fixture)
@@ -345,6 +361,10 @@ def test_run_team_s_plus_only_attaches_kb_on_diagnostician(tmp_path: Path, monke
             "text": "ابدأ بمراجعة تكلفة الرفض ومعدل التسليم لكل منتج.",
             "source_ref": "synthetic://unit-test/team",
             "license": "MIT",
+            "status": "approved",
+            "version": "1.0.0",
+            "approved_by": "synthetic-test-reviewer",
+            "approved_at": "2026-01-01T00:00:00Z",
         }
     ]
     _write_playbook_file(tmp_path / "team.json", fixture)
@@ -543,6 +563,10 @@ def test_retrieve_for_agent_returns_traceable_source_reference(
                 "source_ref": "synthetic://unit-test/dispatch-v2",
                 "license": "MIT",
                 "tags": ["dispatch"],
+                "status": "approved",
+                "version": "1.0.0",
+                "approved_by": "synthetic-test-reviewer",
+                "approved_at": "2026-01-01T00:00:00Z",
             }
         ],
     )
@@ -573,6 +597,10 @@ def test_source_ref_preserves_long_numeric_ids_while_redacting_pii(tmp_path: Pat
             "text": "Synthetic guidance referencing a DOI with long digits.",
             "source_ref": "doi:10.1234/56789012345678 owner@example.com 01012345678",
             "license": "CC-BY-4.0",
+            "status": "approved",
+            "version": "1.0.0",
+            "approved_by": "synthetic-test-reviewer",
+            "approved_at": "2026-01-01T00:00:00Z",
         },
         {
             "doc_id": "syn-ref-isbn",
