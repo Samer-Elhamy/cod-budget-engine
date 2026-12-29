@@ -21,7 +21,7 @@ export const Route = createFileRoute("/app/stores/$storeId/ask")({
 
 function AskPage() {
   const { storeId } = Route.useParams()
-  const { t, direction } = useLanguage()
+  const { t, language, direction } = useLanguage()
   const [question, setQuestion] = useState(t("ask.defaultQuestion"))
   const [kind, setKind] = useState<"diagnosis" | "creative">("diagnosis")
   const [answer, setAnswer] = useState<AskResponse | null>(null)
@@ -68,7 +68,7 @@ function AskPage() {
         <>
           <Card>
             <CardHeader><CardTitle>{t("ask.recommendation")}</CardTitle></CardHeader>
-            <CardContent>{answer.recommendation_ar}</CardContent>
+            <CardContent>{language === "ar" ? answer.recommendation_ar : answer.recommendation_en || "The diagnosis team did not return an English recommendation."}</CardContent>
           </Card>
           <Card>
             <CardHeader><CardTitle>{t("ask.rankedCauses")}</CardTitle></CardHeader>
@@ -78,7 +78,7 @@ function AskPage() {
                   <p className="font-medium" dir="ltr">
                     {cause.cause_id} ({Math.round(cause.prob * 100)}%)
                   </p>
-                  <p className="text-sm text-muted-foreground">{cause.evidence_ar}</p>
+                  <p className="text-sm text-muted-foreground">{language === "ar" ? cause.evidence_ar : cause.evidence_en || "No English explanation was returned for this cause."}</p>
                 </div>
               ))}
             </CardContent>
