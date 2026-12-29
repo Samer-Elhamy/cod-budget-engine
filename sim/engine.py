@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict, deque
+from copy import deepcopy
 from dataclasses import dataclass, field
 from datetime import date, timedelta
-from typing import Any, Callable
+from typing import Any, Callable, Iterable
 
 import numpy as np
 
@@ -57,15 +58,17 @@ def _week_start(base: date, week_idx: int) -> str:
 def allocate_spend_to_products(
     spend_by_adset: dict[str, float],
     matrix: dict[str, dict[str, float]],
-    product_ids: set[str],
+    product_ids: Iterable[str],
 ) -> dict[str, float]:
-    x: dict[str, float] = {pid: 0.0 for pid in product_ids}
+    ordered_product_ids = sorted(set(product_ids))
+    x: dict[str, float] = {pid: 0.0 for pid in ordered_product_ids}
     for g_id, amount in spend_by_adset.items():
         row = matrix.get(g_id, {})
         if not row:
             continue
         total_share = sum(row.values()) or 1.0
-        for pid, share in row.items():
+        for pid in sorted(row):
+            share = row[pid]
             if pid in x:
                 x[pid] += amount * (share / total_share)
     return x
@@ -86,14 +89,16 @@ def simulate_week(
     """Simulate one week; return history rows, weekly KPIs, updated runtime."""
     rotations = rotations or {}
     active_causes = active_causes or []
-    matrix = layout["attribution"]["matrix"]
-    product_ids = {p["id"] for p in layout["products"]}
+    # Never mutate the caller's attribution map; policy rotations are week-local.
+    matrix = deepcopy(layout["attribution"]["matrix"])
+    product_ids = sorted(p["id"] for p in layout["products"])
     prod_meta = {p["id"]: p for p in layout["products"]}
 
     for g_id, pids in rotations.items():
-        if g_id in matrix and pids:
-            share = 1.0 / len(pids)
-            matrix[g_id] = {pid: share for pid in pids}
+        valid_pids = sorted({pid for pid in pids if pid in prod_meta})
+        if g_id in matrix and valid_pids:
+            share = 1.0 / len(valid_pids)
+            matrix[g_id] = {pid: share for pid in valid_pids}
 
     weekly_change_penalty = 1.0
     for g_id, spend in spend_by_adset.items():
@@ -109,7 +114,6 @@ def simulate_week(
 
     weekly_profit = 0.0
     weekly_cash_in = 0.0
-    weekly_spend = 0.0
     total_orders = 0
     total_refused = 0
 
@@ -135,6 +139,9 @@ def simulate_week(
             if pr.price <= 0:
                 pr.price = meta["price"]
 
+            # x_by_product is weekly spend. Convert it once to daily spend for
+            # daily impressions/adstock/profit; demand and conversion signals
+            # below are already daily, so do NOT divide orders_float by 7 again.
             x_tilde = x_by_product.get(pid, 0.0) / config.days_per_week
             lam = float(p_mod.get("lam", 0.5))
             pr.adstock = x_tilde + lam * pr.adstock
@@ -155,7 +162,7 @@ def simulate_week(
             clicks = imp * config.ctr * ctr_mult
             conv_signal = clicks * config.cvr_base * cvr_mult
             orders_float = max(0.1 * demand + 0.9 * conv_signal, 0.0)
-            orders = int(rng.poisson(max(orders_float / config.days_per_week, 0.01)))
+            orders = int(rng.poisson(max(orders_float, 0.01)))
 
             weights = meta["size_weights"]
             sizes = list(weights.keys())
@@ -178,16 +185,11 @@ def simulate_week(
             core_oos = any(
                 pr.inventory.get(s, 0) <= 0 for s in meta.get("core_sizes", [])
             )
-            eff_demand = demand
-            if core_oos:
-                eff_demand *= 1.0 - config.size_stockout_penalty
-
             for _ in range(orders):
                 sz = rng.choice(sizes, p=w)
                 if pr.inventory.get(sz, 0) <= 0:
                     if core_oos and sz in meta.get("core_sizes", []):
                         continue
-                    # substitute or lost sale
                     alt = next((s for s in sizes if pr.inventory.get(s, 0) > 0), None)
                     if alt is None:
                         continue
@@ -196,22 +198,16 @@ def simulate_week(
                 size_sales[sz] += 1
                 if rng.random() < r_t:
                     refused += 1
-                    runtime.refused_returns.append(
-                        (config.refusal_return_lag_days, sz)
-                    )
+                    runtime.refused_returns.append((config.refusal_return_lag_days, pid, sz))
                 else:
                     delivered += 1
                     price_net = pr.price * (1.0 - pr.discount)
                     revenue += price_net
                     cash_amt = price_net * (1.0 - meta["cod_fee_rate"])
-                    runtime.pending_cash.append(
-                        (config.courier_settlement_lag_days, cash_amt)
-                    )
+                    runtime.pending_cash.append((config.courier_settlement_lag_days, cash_amt))
                     if rng.random() < 0.04:
                         returned += 1
-                        runtime.post_delivery_returns.append(
-                            (config.return_after_delivery_days, sz)
-                        )
+                        runtime.post_delivery_returns.append((config.return_after_delivery_days, pid, sz))
 
             phi = meta["cod_fee_rate"]
             c = meta["unit_cost"]
@@ -221,15 +217,12 @@ def simulate_week(
             margin_unit = (1.0 - r_t) * (p_eff * (1.0 - phi) - c) - h - r_t * k
             day_profit = margin_unit * delivered - x_tilde
             weekly_profit += day_profit
-            weekly_spend += x_tilde
-            total_orders += orders
-            total_refused += refused
 
             ad_set_id = next(
                 (
-                    g["id"]
-                    for g in layout["ad_sets"]
-                    if pid in g.get("product_ids", [])
+                    group["id"]
+                    for group in layout["ad_sets"]
+                    if pid in group.get("product_ids", [])
                 ),
                 layout["ad_sets"][0]["id"],
             )
@@ -274,33 +267,26 @@ def simulate_week(
 
         new_ref = deque()
         while runtime.refused_returns:
-            lag, sz = runtime.refused_returns.popleft()
+            lag, pid, sz = runtime.refused_returns.popleft()
             lag -= 1
             if lag <= 0:
-                for pid, pr in runtime.products.items():
-                    if sz in pr.inventory:
-                        pr.inventory[sz] += 1
-                        break
+                runtime.products[pid].inventory[sz] += 1
             else:
-                new_ref.append((lag, sz))
+                new_ref.append((lag, pid, sz))
         runtime.refused_returns = new_ref
 
         new_ret = deque()
         while runtime.post_delivery_returns:
-            lag, sz = runtime.post_delivery_returns.popleft()
+            lag, pid, sz = runtime.post_delivery_returns.popleft()
             lag -= 1
             if lag <= 0:
-                for pid, pr in runtime.products.items():
-                    if sz in pr.inventory:
-                        pr.inventory[sz] += 1
-                        break
+                runtime.products[pid].inventory[sz] += 1
             else:
-                new_ret.append((lag, sz))
+                new_ret.append((lag, pid, sz))
         runtime.post_delivery_returns = new_ret
 
     history_rows: list[dict[str, Any]] = []
     for row in accum.values():
-        ss = dict(row["size_sales"])
         history_rows.append(
             {
                 "week_start": row["week_start"],
@@ -314,7 +300,7 @@ def simulate_week(
                 "refused": row["refused"],
                 "returned": row["returned"],
                 "revenue": round(row["revenue"], 2),
-                "size_sales": ss,
+                "size_sales": dict(row["size_sales"]),
             }
         )
 
@@ -353,15 +339,13 @@ def run_simulation(
             coverage *= float(sp["coverage_mult"])
     layout = dict(layout)
     layout["attribution"] = dict(layout["attribution"])
+    layout["attribution"]["matrix"] = deepcopy(layout["attribution"]["matrix"])
     layout["attribution"]["coverage"] = min(max(coverage, 0.0), 1.0)
 
     base_date = date(2025, 1, 6)
     products_rt: dict[str, ProductRuntime] = {}
     for p in layout["products"]:
-        products_rt[p["id"]] = ProductRuntime(
-            inventory=dict(p["sizes"]),
-            price=p["price"],
-        )
+        products_rt[p["id"]] = ProductRuntime(inventory=dict(p["sizes"]), price=p["price"])
 
     runtime = SimState(
         week_start=base_date,
@@ -385,26 +369,16 @@ def run_simulation(
         }
 
         rows, kpis, runtime = simulate_week(
-            crn,
-            w,
-            layout,
-            true_params,
-            runtime,
-            config,
-            spend,
-            discounts,
-            rotations,
-            active_causes,
+            crn, w, layout, true_params, runtime, config, spend, discounts, rotations, active_causes
         )
         history.extend(rows)
         weekly_kpis.append(kpis)
 
-    total_profit = sum(k["profit"] for k in weekly_kpis)
     return {
         "history": history,
         "weekly_kpis": weekly_kpis,
         "decisions": decisions,
-        "total_profit": total_profit,
+        "total_profit": sum(k["profit"] for k in weekly_kpis),
         "final_cash": runtime.cash,
         "final_runtime": runtime,
     }
@@ -423,18 +397,18 @@ def build_state_snapshot(
             spend_last[row["ad_set_id"]] += row["spend"]
 
     ad_sets = []
-    for g in layout["ad_sets"]:
+    for group in layout["ad_sets"]:
         ad_sets.append(
             {
-                **g,
-                "spend_last_week": spend_last.get(g["id"], g.get("spend_last_week", 0.0)),
+                **group,
+                "spend_last_week": spend_last.get(group["id"], group.get("spend_last_week", 0.0)),
             }
         )
 
     products = []
-    for p in layout["products"]:
-        pr = runtime.products[p["id"]]
-        products.append({**p, "sizes": dict(pr.inventory)})
+    for product in layout["products"]:
+        runtime_product = runtime.products[product["id"]]
+        products.append({**product, "sizes": dict(runtime_product.inventory)})
 
     return {
         "store_id": layout["store_id"],
