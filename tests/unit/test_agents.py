@@ -136,7 +136,7 @@ def test_creative_forwards_confirmed_discounts_and_customer_constraints(monkeypa
 
     assert captured["role"] == "creative"
     assert captured["tool_results"][0]["selected_discounts"] == discounts
-    assert captured["tool_results"][0]["approved_customer_constraints"] == constraints
+    assert captured["tool_results"][0]["customer_constraints"] == constraints
     assert result["angles"] == ["زاوية متوافقة"]
 
 
