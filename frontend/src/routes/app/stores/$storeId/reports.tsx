@@ -14,7 +14,7 @@ export const Route = createFileRoute("/app/stores/$storeId/reports")({
 function ReportsPage() {
   const { storeId } = Route.useParams()
   const { t, language, direction } = useLanguage()
-  const [month, setMonth] = useState("2025-12")
+  const [month, setMonth] = useState("2026-12")
   const htmlUrl = api.monthlyReportUrl(storeId, month, "html", language)
   const pdfUrl = api.monthlyReportUrl(storeId, month, "pdf", language)
 
