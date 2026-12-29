@@ -10,7 +10,7 @@ from agents.trigger import evaluate_profit_change
 
 def _rule_reject(summary: dict[str, Any]) -> tuple[str, float, str] | None:
     rr = summary.get("reject_rate")
-    if rr is not None and float(rr) > 0.35:
+    if rr is not None and 0.0 <= float(rr) <= 1.0 and float(rr) > 0.35:
         return ("reject_rate_up", min(0.95, 0.5 + float(rr)), "معدل رفض مرتفع مقارنة بالمتوسط")
     return None
 

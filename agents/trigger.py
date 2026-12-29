@@ -33,6 +33,31 @@ def non_finite_kpis(summary: dict[str, Any] | None) -> list[str]:
     return bad
 
 
+def invalid_kpis(summary: dict[str, Any] | None) -> list[str]:
+    """Return KPI field names holding impossible finite values.
+
+    - ``roas < 0``
+    - ``spend < 0``
+    - ``reject_rate < 0`` or ``reject_rate > 1``
+
+    Legitimate losses (negative ``profit_week``, ``profit_prev``, or
+    ``cash_collected``) are NOT flagged here.
+    """
+    if not isinstance(summary, dict):
+        return []
+    bad: list[str] = []
+    roas = summary.get("roas")
+    if _is_finite_num(roas) and float(roas) < 0.0:
+        bad.append("roas")
+    spend = summary.get("spend")
+    if _is_finite_num(spend) and float(spend) < 0.0:
+        bad.append("spend")
+    rr = summary.get("reject_rate")
+    if _is_finite_num(rr) and (float(rr) < 0.0 or float(rr) > 1.0):
+        bad.append("reject_rate")
+    return bad
+
+
 def has_validator_failure(decision: dict[str, Any] | None) -> bool:
     """Detect validator failures in either engine or legacy flat decision shapes."""
     if not isinstance(decision, dict):
@@ -70,7 +95,7 @@ def evaluate_profit_change(summary: dict[str, Any] | None) -> str:
 
 def should_run(decision: dict[str, Any] | None, state: dict[str, Any], history: list[Any] | None = None) -> bool:
     summary = (state or {}).get("summary") or {}
-    if non_finite_kpis(summary):
+    if non_finite_kpis(summary) or invalid_kpis(summary):
         return True
     profit_status = evaluate_profit_change(summary)
     if profit_status == "drop":

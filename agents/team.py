@@ -26,6 +26,7 @@ _NO_EARLY_HALT_REASONS = frozenset(
         "history_validator_failed",
         "anomaly",
         "non_finite_kpi",
+        "invalid_kpi",
         "severe_profit_drop",
         "material_negative_profit",
     }
@@ -284,6 +285,7 @@ def run_team(
         taxonomy.trigger.has_validator_failure(decision)
         or bool(raw_summary.get("anomalies"))
         or bool(taxonomy.trigger.non_finite_kpis(raw_summary))
+        or bool(taxonomy.trigger.invalid_kpis(raw_summary))
         or taxonomy._is_severe_profit_drop(raw_summary)
         or taxonomy._is_material_negative_profit(raw_summary)
         or bool(raw_history and any(h.get("validator_failed") for h in raw_history[-3:] if isinstance(h, dict)))

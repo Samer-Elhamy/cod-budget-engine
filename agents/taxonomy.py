@@ -198,12 +198,21 @@ def classify_escalation(
             trigger.non_finite_kpis(raw_summary) + trigger.non_finite_kpis(numbers)
         )
     )
-    trigger_fired = trigger.should_run(decision, {"summary": summary}, history=history) or bool(bad_kpis)
+    impossible_kpis = list(
+        dict.fromkeys(
+            trigger.invalid_kpis(raw_summary) + trigger.invalid_kpis(numbers)
+        )
+    )
+    trigger_fired = (
+        trigger.should_run(decision, {"summary": summary}, history=history)
+        or bool(bad_kpis)
+        or bool(impossible_kpis)
+    )
     validator_violation = trigger.has_validator_failure(decision)
     history_validator_failed = bool(
         history and any(h.get("validator_failed") for h in history[-3:] if isinstance(h, dict))
     )
-    anomalies = bool(summary.get("anomalies")) or bool(bad_kpis)
+    anomalies = bool(summary.get("anomalies")) or bool(bad_kpis) or bool(impossible_kpis)
     profit_drop_severe = _is_severe_profit_drop(summary)
     material_neg_profit = _is_material_negative_profit(summary)
     catastrophic_roas = _is_catastrophic_roas(summary)
@@ -233,6 +242,8 @@ def classify_escalation(
         reasons.append("anomaly")
     if bad_kpis:
         reasons.append("non_finite_kpi")
+    if impossible_kpis:
+        reasons.append("invalid_kpi")
     if profit_drop_severe:
         reasons.append("severe_profit_drop")
     elif material_neg_profit:
@@ -292,6 +303,7 @@ def classify_escalation(
         "kb_kinds": kb_kinds,
         "l0_eligible_kb_doc_ids": l0_eligible_kb_doc_ids,
         "non_finite_kpis": bad_kpis,
+        "invalid_kpis": impossible_kpis,
     }
 
 
