@@ -105,7 +105,7 @@ class AskBody(BaseModel):
 
 
 def _creative_context(session: SessionDep, store: Any) -> dict[str, Any]:
-    """Return persisted plan discounts and explicitly approved customer constraints."""
+    """Return persisted plan discounts and customer constraints with their approval states."""
     plan = session.exec(
         select(WeeklyPlan)
         .where(
