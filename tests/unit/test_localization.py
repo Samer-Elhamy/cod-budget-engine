@@ -2,6 +2,7 @@ from backend.app.services.localization import (
     localize_changelog,
     localize_plan,
     localize_recommendation_payload,
+    localize_http_error,
     upload_error_english,
 )
 
@@ -56,3 +57,12 @@ def test_upload_error_has_english_message_and_location():
     })
     assert error["message_en"] == "Order ID is required."
     assert error["location_en"] == "Row 4"
+
+
+
+def test_http_error_has_safe_english_translation():
+    assert localize_http_error("بيانات الدخول غير صحيحة") == "The email or password is incorrect."
+    assert "missing or invalid" in localize_http_error("حقل مطلوب")
+    assert localize_http_error({"message": "internal"}) == (
+        "The request contains invalid or incomplete data. Review the submitted fields."
+    )
