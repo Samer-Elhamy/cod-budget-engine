@@ -27,15 +27,15 @@ export interface DashboardWeeklyPoint {
   week_start: string
   sales: number
   ad_spend: number
-  profit: number
-  refusal_rate: number
+  profit: number | null
+  refusal_rate: number | null
 }
 
 export interface StoreDashboard {
-  sales: number
-  refusal_rate: number
+  sales: number | null
+  refusal_rate: number | null
   inventory_by_size: Record<string, Record<string, number>>
-  cash: { collected: number; pending: number }
+  cash: { collected: number | null; pending: number | null }
   weekly: DashboardWeeklyPoint[]
 }
 
