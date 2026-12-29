@@ -55,7 +55,11 @@ def test_translate_constraints_accepts_valid_constraints_and_forwards_tenant(mon
         )
 
     with patch("gateway.client.Gateway.complete", new=spy_complete):
-        out = translate_constraints("ثبّت g1 واستبعد g5", _state(), tenant_id="tenant-42")
+        out = translate_constraints(
+            "ثبّت g1 على 1500 واستبعد g5، التغيير 25%، الحد الأدنى 500 والأقصى 5000، أقصى خصم 20% ومنع الخصم عن p4",
+            _state(),
+            tenant_id="tenant-42",
+        )
 
     assert captured["tenant_id"] == "tenant-42"
     assert out["excluded_ad_sets"] == ["g5"]

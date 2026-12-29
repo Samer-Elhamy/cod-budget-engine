@@ -23,8 +23,19 @@ def ask_team(
     mode: str = "d0",
     tenant_id: str | None = None,
     constraints: dict | None = None,
+    *,
+    auto_escalate: bool = False,
+    decision: dict | None = None,
 ) -> dict:
-    result = run_team(question, state, mode=mode, tenant_id=tenant_id, constraints=constraints)
+    result = run_team(
+        question,
+        state,
+        mode=mode,
+        tenant_id=tenant_id,
+        constraints=constraints,
+        auto_escalate=auto_escalate,
+        decision=decision,
+    )
     if validate_contract and not result.get("blocked"):
         payload = {
             "question": result.get("question", question),
@@ -54,7 +65,7 @@ def translate_constraints(
     gw = get_gateway()
     messages = [
         {"role": "system", "content": load_prompt("constraint_translator.txt")},
-        {"role": "user", "content": message},
+        {"role": "user", "content": guard.wrap_untrusted("user_message", message)},
     ]
     res = gw.complete(
         CompletionRequest(
@@ -65,11 +76,27 @@ def translate_constraints(
             skip_voi=True,
         ),
     )
-    parsed = parse_json_content(res.content)
-    if not isinstance(parsed, dict):
-        allowed = number_guard.collect_allowed_numbers(tool_results + [state.get("summary") or {}])
-        cleaned, _flags = number_guard.audit_numbers(res.content, allowed)
-        parsed = parse_json_content(cleaned) or {}
+    evidence = number_guard.build_evidence_index(
+        tool_results=tool_results,
+        state_summary=state.get("summary") if isinstance(state, dict) else None,
+        user_message=message,
+    )
+    raw_parsed = parse_json_content(res.content)
+    if isinstance(raw_parsed, dict):
+        pre_validation = constraint_checks.validate_constraints(raw_parsed, state)
+        if not pre_validation["passed"]:
+            reasons = "; ".join(
+                f"{v.get('code', 'INVALID')}: {v.get('message_ar', '')}"
+                for v in pre_validation["violations"]
+            )
+            raise ValueError(f"Constraints rejected: {reasons}")
+        parsed, _report = number_guard.audit_structured(
+            raw_parsed,
+            evidence,
+            role="constraint_translator",
+        )
+    else:
+        parsed = {}
     if not isinstance(parsed, dict):
         parsed = {}
     validation = constraint_checks.validate_constraints(parsed, state)

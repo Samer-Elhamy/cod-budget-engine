@@ -5,7 +5,13 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import re
 from typing import Any
+
+_UNTRUSTED_FENCE_RE = re.compile(
+    r"<untrusted_data\b[^>]*>\s*(.*?)\s*</untrusted_data>",
+    re.DOTALL | re.IGNORECASE,
+)
 
 _DEFAULT_CREATIVE_ANGLES = [
     "عرض COD بدون مقدم",
@@ -36,8 +42,12 @@ def _extract_creative_context(messages: list[dict[str, Any]]) -> tuple[list[dict
         raw = msg.get("content")
         if not isinstance(raw, str):
             continue
+        candidate = raw
+        fenced = _UNTRUSTED_FENCE_RE.search(raw)
+        if fenced:
+            candidate = fenced.group(1)
         try:
-            payload = json.loads(raw)
+            payload = json.loads(candidate)
         except json.JSONDecodeError:
             continue
         if not isinstance(payload, dict):
