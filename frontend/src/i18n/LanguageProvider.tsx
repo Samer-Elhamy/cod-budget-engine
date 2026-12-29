@@ -390,7 +390,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     document.documentElement.lang = language
     document.documentElement.dir = direction
-    document.documentElement.dataset.language = language
+    document.documentElement.dataset.language = language\n    document.title = language === "ar" ? "محرك ميزانية COD" : "COD Budget Engine"
     try {
       localStorage.setItem(STORAGE_KEY, language)
     } catch {
