@@ -231,3 +231,31 @@ def test_api_shapes_match_frontend_contracts(
     assert isinstance(system.json(), list)
     if system.json():
         assert {"component", "status", "flag", "version"} <= set(system.json()[0])
+
+
+def test_upload_validation_errors_include_english_messages(
+    client: TestClient,
+    owner_headers: dict[str, str],
+) -> None:
+    store_id = client.get("/api/v1/stores", headers=owner_headers).json()[0]["id"]
+    response = client.post(
+        f"/api/v1/stores/{store_id}/uploads/orders",
+        headers=owner_headers,
+        files={
+            "file": (
+                "orders.csv",
+                (
+                    "order_id,order_date,product_id,size,quantity,total\\n"
+                    "O-1,not-a-date,P-1,M,1,-5\\n"
+                ).encode("utf-8"),
+                "text/csv",
+            )
+        },
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["ok"] is False
+    assert any(
+        error["message_en"] == "The order date is missing or invalid."
+        for error in payload["errors"]
+    )
