@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import warnings
+from urllib.parse import urlsplit, urlunsplit
 from typing import Literal, Self
 
 from pydantic import EmailStr, field_validator, model_validator
@@ -25,6 +26,7 @@ class Settings(BaseSettings):
 
     CONNECTOR_CREDENTIALS_KEY: str = "changethis-32-byte-fernet-key!!!!"
     PII_SALT: str | None = None
+    REDIS_URL: str | None = None
     CELERY_BROKER_URL: str = "redis://localhost:6379/0"
     CELERY_RESULT_BACKEND: str = "redis://localhost:6379/1"
     CELERY_TASK_ALWAYS_EAGER: bool = True
@@ -66,6 +68,20 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def _validate_environment(self) -> Self:
+        if self.REDIS_URL:
+            parsed_redis = urlsplit(self.REDIS_URL.strip())
+            if (
+                parsed_redis.scheme not in {"redis", "rediss"}
+                or not parsed_redis.netloc
+                or parsed_redis.path not in {"", "/"}
+                or parsed_redis.fragment
+            ):
+                raise ValueError(
+                    "REDIS_URL must be a redis:// or rediss:// origin without a database path or fragment."
+                )
+            self.CELERY_BROKER_URL = urlunsplit(parsed_redis._replace(path="/0"))
+            self.CELERY_RESULT_BACKEND = urlunsplit(parsed_redis._replace(path="/1"))
+
         placeholders = ("changethis", "replace-with", "replace-this", "your-secret")
         secrets = {
             "SECRET_KEY": self.SECRET_KEY,
