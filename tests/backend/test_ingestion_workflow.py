@@ -76,6 +76,8 @@ def test_real_ingestion_to_plan_approval_report_and_export(
     decision = generated.json()
     assert decision["engine"] == "a2"
     assert decision["validator"]["passed"] is True
+    assert all("reason_en" in row for row in decision["allocations"])
+    assert all("reason_en" in row for row in decision["discounts"])
 
     listed = client.get(
         f"/api/v1/stores/{store_id}/recommendations?status=pending",
@@ -83,6 +85,8 @@ def test_real_ingestion_to_plan_approval_report_and_export(
     )
     assert listed.status_code == 200
     assert len(listed.json()) == 1
+    assert listed.json()[0]["title_en"]
+    assert listed.json()[0]["detail_en"]
     recommendation_id = listed.json()[0]["id"]
 
     approved = client.post(
@@ -101,6 +105,9 @@ def test_real_ingestion_to_plan_approval_report_and_export(
     changelog = client.get(f"/api/v1/stores/{store_id}/changelog", headers=owner_headers)
     assert changelog.status_code == 200
     assert any(row["action"] == "recommendation.approve" for row in changelog.json())
+    approved_event = next(row for row in changelog.json() if row["action"] == "recommendation.approve")
+    assert approved_event["action_en"]
+    assert approved_event["payload_summary_en"]
 
     exported = client.get(
         f"/api/v1/stores/{store_id}/export/ads-manager.csv",
@@ -118,6 +125,16 @@ def test_real_ingestion_to_plan_approval_report_and_export(
     assert report.status_code == 200
     assert "490.00 جنيه" in report.text
     assert "غير متاح — لا توجد أحداث موثقة" in report.text
+
+    report_en = client.get(
+        f"/api/v1/stores/{store_id}/reports/monthly?month=2026-12&format=html&language=en",
+        headers=owner_headers,
+    )
+    assert report_en.status_code == 200, report_en.text
+    assert '<html lang="en" dir="ltr">' in report_en.text
+    assert "Gross order value" in report_en.text
+    assert "490.00 EGP" in report_en.text
+    assert "Not available — no recorded events exist for this metric." in report_en.text
 
 
 def test_rejection_is_audited_and_cannot_be_repeated(
