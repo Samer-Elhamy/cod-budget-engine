@@ -1,5 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { createFileRoute } from "@tanstack/react-router"
+import { useState } from "react"
+import { toast } from "sonner"
 import { api, type AdminFlags } from "@/api"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -20,15 +22,15 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import { useState } from "react"
-import { toast } from "sonner"
+import { useLanguage } from "@/i18n/LanguageProvider"
 
 export const Route = createFileRoute("/app/system")({
   component: SystemPage,
 })
 
 function SystemPage() {
-  const qc = useQueryClient()
+  const { t, direction } = useLanguage()
+  const queryClient = useQueryClient()
   const { data: status = [] } = useQuery({
     queryKey: ["system-status"],
     queryFn: () => api.getSystemStatus(),
@@ -40,41 +42,39 @@ function SystemPage() {
   const [draft, setDraft] = useState<AdminFlags | null>(null)
 
   const save = useMutation({
-    mutationFn: (f: AdminFlags) => api.putAdminFlags(f),
-    onSuccess: (f) => {
-      qc.setQueryData(["admin-flags"], f)
-      toast.success("تم حفظ الأعلام")
+    mutationFn: (value: AdminFlags) => api.putAdminFlags(value),
+    onSuccess: (value) => {
+      queryClient.setQueryData(["admin-flags"], value)
+      toast.success(t("system.saved"))
     },
   })
 
   const current = draft ?? flags
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-bold">حالة النظام</h1>
+    <div className="space-y-6" dir={direction}>
+      <h1 className="text-2xl font-bold">{t("system.title")}</h1>
       <Card>
-        <CardHeader>
-          <CardTitle>المكوّنات</CardTitle>
-        </CardHeader>
+        <CardHeader><CardTitle>{t("system.components")}</CardTitle></CardHeader>
         <CardContent>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>المكوّن</TableHead>
-                <TableHead>الحالة</TableHead>
-                <TableHead>إصدار</TableHead>
+                <TableHead>{t("common.component")}</TableHead>
+                <TableHead>{t("common.status")}</TableHead>
+                <TableHead>{t("common.version")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {status.map((c) => (
-                <TableRow key={c.component}>
-                  <TableCell>{c.component}</TableCell>
+              {status.map((component) => (
+                <TableRow key={component.component}>
+                  <TableCell dir="ltr">{component.component}</TableCell>
                   <TableCell>
-                    <Badge variant={c.status === "real" ? "default" : "secondary"}>
-                      {c.status === "real" ? "حقيقي" : "stub"}
+                    <Badge variant={component.status === "real" ? "default" : "secondary"}>
+                      {component.status === "real" ? t("common.real") : t("system.stub")}
                     </Badge>
                   </TableCell>
-                  <TableCell dir="ltr">{c.version ?? "—"}</TableCell>
+                  <TableCell dir="ltr">{component.version ?? "—"}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -84,65 +84,33 @@ function SystemPage() {
 
       {current && (
         <Card>
-          <CardHeader>
-            <CardTitle>أعلام الأدمن</CardTitle>
-          </CardHeader>
-          <CardContent className="grid gap-4 max-w-md">
-            <MotionlessField label="ENGINE">
-              <Select
-                value={current.ENGINE}
-                onValueChange={(v) =>
-                  setDraft({
-                    ...current,
-                    ENGINE: v as AdminFlags["ENGINE"],
-                  })
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
+          <CardHeader><CardTitle>{t("system.adminFlags")}</CardTitle></CardHeader>
+          <CardContent className="grid max-w-md gap-4">
+            <div className="space-y-2">
+              <Label>{t("system.engine")}</Label>
+              <Select value={current.ENGINE} onValueChange={(value) => setDraft({ ...current, ENGINE: value as AdminFlags["ENGINE"] })}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="a2">A2</SelectItem>
                   <SelectItem value="milp">MILP</SelectItem>
                 </SelectContent>
               </Select>
-            </MotionlessField>
-            <MotionlessField label="TEAM">
-              <Select
-                value={current.TEAM}
-                onValueChange={(v) =>
-                  setDraft({ ...current, TEAM: v as AdminFlags["TEAM"] })
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
+            </div>
+            <div className="space-y-2">
+              <Label>{t("system.team")}</Label>
+              <Select value={current.TEAM} onValueChange={(value) => setDraft({ ...current, TEAM: value as AdminFlags["TEAM"] })}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="d0">D0</SelectItem>
                   <SelectItem value="s">S</SelectItem>
                   <SelectItem value="s_plus">S+</SelectItem>
                 </SelectContent>
               </Select>
-            </MotionlessField>
-            <Button onClick={() => save.mutate(current)}>حفظ</Button>
+            </div>
+            <Button onClick={() => save.mutate(current)} disabled={save.isPending}>{t("common.save")}</Button>
           </CardContent>
         </Card>
       )}
-    </div>
-  )
-}
-
-function MotionlessField({
-  label,
-  children,
-}: {
-  label: string
-  children: React.ReactNode
-}) {
-  return (
-    <div className="space-y-2">
-      <Label>{label}</Label>
-      {children}
     </div>
   )
 }

@@ -1,26 +1,33 @@
-const egp = new Intl.NumberFormat("ar-EG", {
-  style: "currency",
-  currency: "EGP",
-  maximumFractionDigits: 0,
-})
+export type FormatLanguage = "ar" | "en"
 
-const pct = new Intl.NumberFormat("ar-EG", {
-  style: "percent",
-  maximumFractionDigits: 1,
-})
-
-const num = new Intl.NumberFormat("ar-EG")
-
-export function formatEGP(value: number): string {
-  return egp.format(value)
+function localeOf(language: FormatLanguage) {
+  return language === "ar" ? "ar-EG" : "en-EG"
 }
 
-export function formatPct(value: number): string {
-  return pct.format(value)
+export function formatEGP(value: number, language: FormatLanguage = "ar"): string {
+  return new Intl.NumberFormat(localeOf(language), {
+    style: "currency",
+    currency: "EGP",
+    maximumFractionDigits: 0,
+  }).format(value)
 }
 
-export function formatNum(value: number): string {
-  return num.format(value)
+export function formatPct(value: number, language: FormatLanguage = "ar"): string {
+  return new Intl.NumberFormat(localeOf(language), {
+    style: "percent",
+    maximumFractionDigits: 1,
+  }).format(value)
+}
+
+export function formatNum(value: number, language: FormatLanguage = "ar"): string {
+  return new Intl.NumberFormat(localeOf(language)).format(value)
+}
+
+export function formatDate(value: string | Date, language: FormatLanguage = "ar"): string {
+  return new Intl.DateTimeFormat(localeOf(language), {
+    dateStyle: "medium",
+    timeStyle: "short",
+  }).format(value instanceof Date ? value : new Date(value))
 }
 
 export function whatsappUrl(number?: string): string {

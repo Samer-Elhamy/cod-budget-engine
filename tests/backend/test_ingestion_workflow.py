@@ -76,6 +76,8 @@ def test_real_ingestion_to_plan_approval_report_and_export(
     decision = generated.json()
     assert decision["engine"] == "a2"
     assert decision["validator"]["passed"] is True
+    assert all("reason_en" in row for row in decision["allocations"])
+    assert all("reason_en" in row for row in decision["discounts"])
 
     listed = client.get(
         f"/api/v1/stores/{store_id}/recommendations?status=pending",
@@ -83,6 +85,8 @@ def test_real_ingestion_to_plan_approval_report_and_export(
     )
     assert listed.status_code == 200
     assert len(listed.json()) == 1
+    assert listed.json()[0]["title_en"]
+    assert listed.json()[0]["detail_en"]
     recommendation_id = listed.json()[0]["id"]
 
     approved = client.post(
@@ -101,6 +105,9 @@ def test_real_ingestion_to_plan_approval_report_and_export(
     changelog = client.get(f"/api/v1/stores/{store_id}/changelog", headers=owner_headers)
     assert changelog.status_code == 200
     assert any(row["action"] == "recommendation.approve" for row in changelog.json())
+    approved_event = next(row for row in changelog.json() if row["action"] == "recommendation.approve")
+    assert approved_event["action_en"]
+    assert approved_event["payload_summary_en"]
 
     exported = client.get(
         f"/api/v1/stores/{store_id}/export/ads-manager.csv",
@@ -118,6 +125,16 @@ def test_real_ingestion_to_plan_approval_report_and_export(
     assert report.status_code == 200
     assert "490.00 جنيه" in report.text
     assert "غير متاح — لا توجد أحداث موثقة" in report.text
+
+    report_en = client.get(
+        f"/api/v1/stores/{store_id}/reports/monthly?month=2026-12&format=html&language=en",
+        headers=owner_headers,
+    )
+    assert report_en.status_code == 200, report_en.text
+    assert '<html lang="en" dir="ltr">' in report_en.text
+    assert "Gross order value" in report_en.text
+    assert "490.00 EGP" in report_en.text
+    assert "Not available — no recorded events exist for this metric." in report_en.text
 
 
 def test_rejection_is_audited_and_cannot_be_repeated(
@@ -214,3 +231,31 @@ def test_api_shapes_match_frontend_contracts(
     assert isinstance(system.json(), list)
     if system.json():
         assert {"component", "status", "flag", "version"} <= set(system.json()[0])
+
+
+def test_upload_validation_errors_include_english_messages(
+    client: TestClient,
+    owner_headers: dict[str, str],
+) -> None:
+    store_id = client.get("/api/v1/stores", headers=owner_headers).json()[0]["id"]
+    response = client.post(
+        f"/api/v1/stores/{store_id}/uploads/orders",
+        headers=owner_headers,
+        files={
+            "file": (
+                "orders.csv",
+                (
+                    "order_id,order_date,product_id,size,quantity,total\n"
+                    "O-1,not-a-date,P-1,M,1,-5\n"
+                ).encode("utf-8"),
+                "text/csv",
+            )
+        },
+    )
+    assert response.status_code == 200, response.text
+    payload = response.json()
+    assert payload["ok"] is False
+    assert any(
+        error["message_en"] == "The order date is missing or invalid."
+        for error in payload["errors"]
+    )

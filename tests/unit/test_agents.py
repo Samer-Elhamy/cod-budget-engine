@@ -16,6 +16,8 @@ def test_d0_diagnosis():
     assert d["causes_ranked"]
     assert d["tokens"]["in"] == 0
     assert d["cost_usd"] == 0.0
+    assert d["recommendation_en"]
+    assert all(cause.get("evidence_en") for cause in d["causes_ranked"])
 
 
 def test_s_mode_team_fake():
@@ -138,6 +140,7 @@ def test_creative_forwards_confirmed_discounts_and_customer_constraints(monkeypa
     assert captured["tool_results"][0]["selected_discounts"] == discounts
     assert captured["tool_results"][0]["customer_constraints"] == constraints
     assert result["angles"] == ["زاوية متوافقة"]
+    assert result["angles_en"] == []
 
 
 def test_creative_uses_empty_context_without_inventing_data(monkeypatch):
@@ -157,3 +160,25 @@ def test_creative_uses_empty_context_without_inventing_data(monkeypatch):
 
     assert captured["tool_results"][0]["selected_discounts"] == []
     assert captured["tool_results"][0]["customer_constraints"] == []
+
+
+def test_creative_preserves_both_language_variants(monkeypatch):
+    import agents
+
+    def fake_run_agent_step(role, user_content, state, tool_results, tenant_id, prompt_file):
+        return {
+            "angles_ar": ["زاوية إعلانية"],
+            "angles_en": ["A product-focused creative angle."],
+            "offers_ar": ["العرض المعتمد"],
+            "offers_en": ["The approved offer."],
+        }, {
+            "cost_usd": 0.0, "tokens_in": 0, "tokens_out": 0,
+            "cached": False, "model": "test",
+        }
+
+    monkeypatch.setattr(agents, "run_agent_step", fake_run_agent_step)
+    result = agents.creative("اكتب زاوية", {}, tenant_id="tenant-1")
+    assert result["angles_ar"] == ["زاوية إعلانية"]
+    assert result["angles_en"] == ["A product-focused creative angle."]
+    assert result["offers_ar"] == ["العرض المعتمد"]
+    assert result["offers_en"] == ["The approved offer."]

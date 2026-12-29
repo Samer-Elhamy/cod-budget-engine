@@ -34,12 +34,27 @@ function authHeaders(): HeadersInit {
 async function parseJson<T>(res: Response): Promise<T> {
   if (!res.ok) {
     const text = await res.text()
-    let detail = text
+    let detail = text || res.statusText || "Request failed."
+    const language = localStorage.getItem("cod-language") === "ar" ? "ar" : "en"
     try {
-      const j = JSON.parse(text) as { detail?: string }
-      detail = j.detail ?? text
+      const payload = JSON.parse(text) as {
+        detail?: unknown
+        detail_en?: unknown
+      }
+      const selectedDetail = language === "en" && typeof payload.detail_en === "string"
+        ? payload.detail_en
+        : payload.detail
+      if (typeof selectedDetail === "string") {
+        detail = selectedDetail
+      } else if (language === "en") {
+        detail = "The request could not be completed. Review the submitted data and try again."
+      } else if (selectedDetail !== undefined) {
+        detail = JSON.stringify(selectedDetail)
+      }
     } catch {
-      /* raw */
+      if (language === "en") {
+        detail = "The request could not be completed. Review the submitted data and try again."
+      }
     }
     throw new Error(detail || res.statusText)
   }
@@ -206,8 +221,9 @@ export const api = {
     storeId: string,
     month: string,
     format: "html" | "pdf",
+    language: "ar" | "en" = "en",
   ): string {
-    return `${baseUrl()}${API_PREFIX}/stores/${storeId}/reports/monthly?month=${encodeURIComponent(month)}&format=${format}`
+    return `${baseUrl()}${API_PREFIX}/stores/${storeId}/reports/monthly?month=${encodeURIComponent(month)}&format=${format}&language=${language}`
   },
 
   async getSystemStatus(): Promise<SystemComponent[]> {

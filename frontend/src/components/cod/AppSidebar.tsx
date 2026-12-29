@@ -11,6 +11,7 @@ import {
 } from "lucide-react"
 import useAuth from "@/hooks/useAuth"
 import { cn } from "@/lib/utils"
+import { useLanguage } from "@/i18n/LanguageProvider"
 import {
   Sidebar,
   SidebarContent,
@@ -27,24 +28,25 @@ import { StoreSwitcher } from "./StoreSwitcher"
 import { useStoreContext } from "./StoreContext"
 
 export default function CodAppSidebar() {
+  const { t, direction } = useLanguage()
   const { storeId } = useStoreContext()
   const { user, logout } = useAuth()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const base = `/app/stores/${storeId}`
 
   const items = [
-    { to: `${base}/dashboard`, label: "لوحة المتجر", icon: LayoutDashboard },
-    { to: `${base}/upload`, label: "رفع البيانات", icon: Upload },
-    { to: `${base}/plan`, label: "الخطة الأسبوعية", icon: ClipboardList },
-    { to: `${base}/changelog`, label: "سجل التغييرات", icon: FileBarChart },
-    { to: `${base}/ask`, label: "اسأل الفريق", icon: MessageCircleQuestion },
-    { to: `${base}/reports`, label: "التقرير الشهري", icon: BarChart3 },
-    { to: "/app/experiments", label: "التجارب", icon: Beaker },
-    { to: "/app/system", label: "حالة النظام", icon: Server },
+    { to: `${base}/dashboard`, label: t("nav.dashboard"), icon: LayoutDashboard },
+    { to: `${base}/upload`, label: t("nav.upload"), icon: Upload },
+    { to: `${base}/plan`, label: t("nav.plan"), icon: ClipboardList },
+    { to: `${base}/changelog`, label: t("nav.changelog"), icon: FileBarChart },
+    { to: `${base}/ask`, label: t("nav.ask"), icon: MessageCircleQuestion },
+    { to: `${base}/reports`, label: t("nav.reports"), icon: BarChart3 },
+    { to: "/app/experiments", label: t("nav.experiments"), icon: Beaker },
+    { to: "/app/system", label: t("nav.system"), icon: Server },
   ]
 
   return (
-    <Sidebar side="right" dir="rtl">
+    <Sidebar side={direction === "rtl" ? "right" : "left"} dir={direction}>
       <SidebarHeader className="gap-3 border-b border-sidebar-border p-4">
         <div className="flex items-center gap-2">
           <div
@@ -56,22 +58,19 @@ export default function CodAppSidebar() {
             COD
           </div>
           <div>
-            <p className="font-semibold leading-tight">محرك الميزانية</p>
-            <p className="text-xs text-muted-foreground">أرقام من الكود</p>
+            <p className="font-semibold leading-tight">{t("brand.title")}</p>
+            <p className="text-xs text-muted-foreground">{t("brand.slogan")}</p>
           </div>
         </div>
         <StoreSwitcher />
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
-          <SidebarGroupLabel>الكونسول</SidebarGroupLabel>
+          <SidebarGroupLabel>{t("nav.console")}</SidebarGroupLabel>
           <SidebarMenu>
             {items.map((item) => (
               <SidebarMenuItem key={item.to}>
-                <SidebarMenuButton
-                  asChild
-                  isActive={pathname.startsWith(item.to)}
-                >
+                <SidebarMenuButton asChild isActive={pathname.startsWith(item.to)}>
                   <Link to={item.to}>
                     <item.icon className="size-4" />
                     <span>{item.label}</span>
@@ -83,16 +82,16 @@ export default function CodAppSidebar() {
         </SidebarGroup>
       </SidebarContent>
       <SidebarFooter className="border-t border-sidebar-border p-4">
-        <p className="text-sm text-muted-foreground truncate">
+        <p className="truncate text-sm text-muted-foreground">
           {user?.full_name ?? user?.email}
         </p>
         <Button
           variant="outline"
           size="sm"
-          className="w-full mt-2"
+          className="mt-2 w-full"
           onClick={logout}
         >
-          تسجيل الخروج
+          {t("nav.logout")}
         </Button>
       </SidebarFooter>
     </Sidebar>

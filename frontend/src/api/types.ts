@@ -51,6 +51,8 @@ export interface UploadError {
   row: number
   column: string
   message_ar: string
+  message_en?: string
+  location_en?: string
 }
 
 export interface UploadResult {
@@ -66,6 +68,7 @@ export interface PlanAllocation {
   prev_budget: number
   change_pct: number
   reason_ar: string
+  reason_en?: string
   reason_code: string
 }
 
@@ -74,6 +77,7 @@ export interface PlanDiscount {
   product_name?: string
   discount: number
   reason_ar: string
+  reason_en?: string
 }
 
 export interface PlanExpected {
@@ -87,6 +91,7 @@ export interface PlanExpected {
 export interface ValidatorViolation {
   code: string
   message_ar: string
+  message_en?: string
 }
 
 export interface WeeklyPlanDecision {
@@ -106,6 +111,8 @@ export interface Recommendation {
   kind: string
   title_ar: string
   detail_ar: string
+  title_en?: string
+  detail_en?: string
   status: "pending" | "approved" | "rejected"
   created_at: string
 }
@@ -116,6 +123,8 @@ export interface ChangelogEntry {
   actor: string
   action_ar: string
   payload_summary_ar: string
+  action_en?: string
+  payload_summary_en?: string
 }
 
 export interface AgentTraceStep {
@@ -131,8 +140,9 @@ export interface AgentTraceStep {
 }
 
 export interface AskResponse {
-  causes_ranked: { cause_id: string; prob: number; evidence_ar: string }[]
+  causes_ranked: { cause_id: string; prob: number; evidence_ar: string; evidence_en?: string }[]
   recommendation_ar: string
+  recommendation_en?: string
   agent_trace: AgentTraceStep[]
   tokens: { in: number; out: number; cached: number }
   cost_usd: number

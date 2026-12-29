@@ -68,6 +68,7 @@ let planState: WeeklyPlanDecision = {
       prev_budget: 7200,
       change_pct: 0.18,
       reason_ar: "مخزون M/L كافٍ ورفض أقل من المتوسط",
+      reason_en: "Inventory coverage is sufficient and refusal is below the store average.",
       reason_code: "STOCK_OK_LOW_REFUSAL",
     },
     {
@@ -77,6 +78,7 @@ let planState: WeeklyPlanDecision = {
       prev_budget: 7800,
       change_pct: -0.21,
       reason_ar: "ROAS تحت العتبة مع رفض مرتفع على المقاس XL",
+      reason_en: "Return on ad spend is below target, with elevated refusal on size XL.",
       reason_code: "ROAS_FLOOR",
     },
     {
@@ -86,6 +88,7 @@ let planState: WeeklyPlanDecision = {
       prev_budget: 4500,
       change_pct: 0.13,
       reason_ar: "طلب مستقر ومخزون S/M عالي",
+      reason_en: "Demand is stable and S/M inventory coverage is high.",
       reason_code: "STABLE_DEMAND",
     },
   ],
@@ -95,6 +98,7 @@ let planState: WeeklyPlanDecision = {
       product_name: "فستان صيفي نقشة",
       discount: 0.2,
       reason_ar: "تصريف مخزون XL منتهي — خصم 20% لمدة أسبوع",
+      reason_en: "A 20% discount is included in the approved plan to clear aged XL inventory for one week.",
     },
   ],
   expected: {
@@ -123,6 +127,8 @@ export let recommendations: Recommendation[] = [
     kind: "budget",
     title_ar: "زيادة ميزانية فساتين صيفي +18%",
     detail_ar: "بناءً على MILP مع قيود مخزون المقاسات",
+    title_en: "Increase summer dress budget by 18%",
+    detail_en: "Based on MILP allocation with size-level inventory constraints.",
     status: "pending",
     created_at: "2025-12-22T10:00:00Z",
   },
@@ -132,6 +138,8 @@ export let recommendations: Recommendation[] = [
     kind: "discount",
     title_ar: "خصم 20% على فستان صيفي",
     detail_ar: "تصريف راكد قبل نفاد المقاس الأساسي",
+    title_en: "20% discount on a summer dress",
+    detail_en: "Clear slow-moving inventory before the core size runs out.",
     status: "pending",
     created_at: "2025-12-22T10:01:00Z",
   },
@@ -156,6 +164,8 @@ export const DEMO_CHANGELOG: ChangelogEntry[] = [
     actor: "أحمد المنشاوي",
     action_ar: "موافقة على توزيع أسبوعي",
     payload_summary_ar: "تعديل 3 مجموعات إعلانات",
+    action_en: "Weekly allocation approved",
+    payload_summary_en: "Updated 3 ad sets.",
   },
   {
     id: "cl-2",
@@ -163,6 +173,8 @@ export const DEMO_CHANGELOG: ChangelogEntry[] = [
     actor: "النظام",
     action_ar: "توليد خطة أسبوعية",
     payload_summary_ar: "محرك A2 — بدون مخالفات",
+    action_en: "Weekly plan generated",
+    payload_summary_en: "A2 engine — no constraint violations.",
   },
 ]
 

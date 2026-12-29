@@ -11,6 +11,7 @@ import { ThemeProvider } from "./components/theme-provider"
 import { Toaster } from "./components/ui/sonner"
 import "./index.css"
 import { routeTree } from "./routeTree.gen"
+import { LanguageProvider, useLanguage } from "./i18n/LanguageProvider"
 
 const handleApiError = (error: Error) => {
   const msg = error.message ?? ""
@@ -35,6 +36,19 @@ declare module "@tanstack/react-router" {
   }
 }
 
+function AppProviders() {
+  const { direction } = useLanguage()
+
+  return (
+    <ThemeProvider defaultTheme="light" storageKey="cod-ui-theme">
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+        <Toaster richColors closeButton dir={direction} />
+      </QueryClientProvider>
+    </ThemeProvider>
+  )
+}
+
 async function boot() {
   if (import.meta.env.VITE_MOCK === "1") {
     const { worker } = await import("./mocks/browser")
@@ -46,12 +60,9 @@ async function boot() {
 
   ReactDOM.createRoot(document.getElementById("root")!).render(
     <StrictMode>
-      <ThemeProvider defaultTheme="light" storageKey="cod-ui-theme">
-        <QueryClientProvider client={queryClient}>
-          <RouterProvider router={router} />
-          <Toaster richColors closeButton dir="rtl" />
-        </QueryClientProvider>
-      </ThemeProvider>
+      <LanguageProvider>
+        <AppProviders />
+      </LanguageProvider>
     </StrictMode>,
   )
 }

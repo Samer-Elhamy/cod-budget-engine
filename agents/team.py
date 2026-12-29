@@ -29,7 +29,18 @@ def _run_linear_team(
 ) -> tuple[dict[str, Any], list[dict[str, Any]], dict[str, int], float, str | None]:
     halting = TeamHalting()
     trace: list[dict[str, Any]] = []
-    tool_results: list[dict[str, Any]] = [metrics_summary(state)]
+    tool_results: list[dict[str, Any]] = [
+        metrics_summary(state),
+        {
+            "response_language_policy": (
+                "Return all user-facing explanations in BOTH Arabic and English. "
+                "For each cause provide evidence_ar and evidence_en. "
+                "At the top level provide recommendation_ar and recommendation_en. "
+                "Keep cause_id and numeric values identical across both languages. "
+                "Do not invent metrics or claims during translation."
+            )
+        },
+    ]
     try:
         plan = or_tools.plan_week(state, constraints)
         validation = plan.get("validator", {}) if isinstance(plan, dict) else {}
@@ -58,7 +69,7 @@ def _run_linear_team(
         tool_results.append({"plan_week_error": str(e)})
 
     pipe = pipeline_for_mode(route_mode(mode))
-    merged: dict[str, Any] = {"causes_ranked": [], "recommendation_ar": ""}
+    merged: dict[str, Any] = {"causes_ranked": [], "recommendation_ar": "", "recommendation_en": ""}
     replay_id: str | None = None
 
     for role in pipe:
@@ -74,9 +85,18 @@ def _run_linear_team(
         trace.append(tr)
         halting.record_tokens(tr["tokens_in"], tr["tokens_out"])
         if "causes_ranked" in out:
-            merged["causes_ranked"] = out["causes_ranked"]
+            causes = out["causes_ranked"]
+            for cause in causes:
+                if isinstance(cause, dict) and not cause.get("evidence_en"):
+                    cause["evidence_en"] = d0.CAUSE_EVIDENCE_EN.get(
+                        str(cause.get("cause_id") or "unknown"),
+                        d0.CAUSE_EVIDENCE_EN["unknown"],
+                    )
+            merged["causes_ranked"] = causes
         if out.get("recommendation_ar"):
             merged["recommendation_ar"] = out["recommendation_ar"]
+        if out.get("recommendation_en"):
+            merged["recommendation_en"] = out["recommendation_en"]
         if role == "critic":
             halting.confidence = 0.8 if out.get("ok", True) else 0.5
     if merged.get("causes_ranked"):
@@ -108,6 +128,7 @@ def run_team(
             "question": question,
             "causes_ranked": [],
             "recommendation_ar": "تم حظر الرسالة لأسباب أمنية.",
+            "recommendation_en": "The message was blocked by the safety checks.",
             "numbers_from_code": metrics_summary(state),
             "agent_trace": [],
             "tokens": {"in": 0, "out": 0, "cached": 0},
@@ -150,12 +171,14 @@ def run_team(
         d = d0.diagnose(question, state)
         merged.setdefault("causes_ranked", d["causes_ranked"])
         merged.setdefault("recommendation_ar", d["recommendation_ar"])
+        merged.setdefault("recommendation_en", d["recommendation_en"])
         numbers = d.get("numbers_from_code", numbers)
 
     return {
         "question": question,
         "causes_ranked": merged.get("causes_ranked", []),
         "recommendation_ar": merged.get("recommendation_ar", ""),
+        "recommendation_en": merged.get("recommendation_en", ""),
         "numbers_from_code": numbers,
         "agent_trace": trace,
         "tokens": tokens,

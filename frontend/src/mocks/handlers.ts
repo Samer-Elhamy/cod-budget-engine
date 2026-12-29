@@ -81,11 +81,13 @@ export const handlers = [
               row: 3,
               column: "phone",
               message_ar: "رقم الهاتف غير صالح — يجب أن يبدأ بـ 01",
+              message_en: "The phone number is invalid. It must start with 01.",
             },
             {
               row: 5,
               column: "sku",
               message_ar: "رمز المنتج مفقود",
+              message_en: "Product SKU is missing.",
             },
           ],
         }
@@ -167,22 +169,29 @@ export const handlers = [
           cause_id: "refusal_spike",
           prob: 0.42,
           evidence_ar: "رفض الإسكندرية ارتفع 4 نقاط مقارنة بالقاهرة",
+          evidence_en: "Alexandria's refusal rate increased by 4 points compared with Cairo.",
         },
         {
           cause_id: "creative_fatigue",
           prob: 0.31,
           evidence_ar: "CTR انخفض 18% على إعلان الفساتين خلال 5 أيام",
+          evidence_en: "CTR on the dress ad declined by 18% over five days.",
         },
         {
           cause_id: "stockout_risk",
           prob: 0.18,
           evidence_ar: "مقاس XL للفستان صفر — خسارة طلب محتمل",
+          evidence_en: "Dress size XL is out of stock, which may result in a lost order.",
         },
       ],
       recommendation_ar:
         body.kind === "creative"
           ? "جرّب زاوية «قبل/بعد» مع عرض مقاسات واضح وشحن مجاني للاستبدال."
           : "ثبّت ميزانية بنطلون واسع، وزِد الفساتين تدريجيًا مع خصم تصريف XL.",
+      recommendation_en:
+        body.kind === "creative"
+          ? "Test a before-and-after creative angle, show available sizes clearly, and highlight free exchanges."
+          : "Keep the wide-pants budget stable and gradually increase dress spend with an approved XL clearance discount.",
       agent_trace: [
         {
           agent: "Orchestrator",
@@ -230,12 +239,15 @@ export const handlers = [
     }
     const url = new URL(request.url)
     const format = url.searchParams.get("format") ?? "html"
+    const language = url.searchParams.get("language") ?? "en"
     if (format === "pdf") {
       return new HttpResponse("%PDF-1.4 mock", {
         headers: { "Content-Type": "application/pdf" },
       })
     }
-    const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><body><h1>تقرير شهري تجريبي</h1><p>الربح بعد الرفض والشحن: ٤٨٬٢٠٠ جنيه</p></body></html>`
+    const html = language === "en"
+      ? `<!DOCTYPE html><html lang="en" dir="ltr"><body><h1>Sample monthly report</h1><p>Profit after refusals and shipping: EGP 48,200</p></body></html>`
+      : `<!DOCTYPE html><html lang="ar" dir="rtl"><body><h1>تقرير شهري تجريبي</h1><p>الربح بعد الرفض والشحن: ٤٨٬٢٠٠ جنيه</p></body></html>`
     return new HttpResponse(html, {
       headers: { "Content-Type": "text/html; charset=utf-8" },
     })
