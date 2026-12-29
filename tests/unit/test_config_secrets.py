@@ -51,3 +51,16 @@ def test_production_settings_reject_insecure_configuration(overrides) -> None:
 def test_production_settings_require_distinct_secrets() -> None:
     with pytest.raises(ValidationError):
         _production_settings(PII_SALT="secret-key-with-at-least-32-unique-characters")
+
+
+def test_redis_url_derives_separate_celery_databases() -> None:
+    settings = _production_settings(
+        REDIS_URL="redis://default:private-password@redis.internal:6379"
+    )
+    assert settings.CELERY_BROKER_URL == "redis://default:private-password@redis.internal:6379/0"
+    assert settings.CELERY_RESULT_BACKEND == "redis://default:private-password@redis.internal:6379/1"
+
+
+def test_redis_url_rejects_embedded_database_path() -> None:
+    with pytest.raises(ValidationError):
+        _production_settings(REDIS_URL="redis://redis.internal:6379/4")
