@@ -484,3 +484,142 @@ def test_d0_taxonomy_summary_separates_symptoms_from_root_causes() -> None:
         assert row["symptom_signal_ids"]
 
 
+def test_global_budget_tracker_cumulative_stopping_and_validation() -> None:
+    with pytest.raises(ValueError, match="non-negative"):
+        eval_diagnosis.run_evaluation(execution_mode="mock", seeds=[42], modes=["s"], max_cost_usd=-0.1)
+    with pytest.raises(ValueError, match="non-negative"):
+        eval_diagnosis.run_evaluation(execution_mode="mock", seeds=[42], modes=["s"], max_tokens=-1)
+    with pytest.raises(ValueError, match="non-negative"):
+        eval_diagnosis.run_evaluation(execution_mode="mock", seeds=[42], modes=["s"], max_tokens=True)  # type: ignore[arg-type]
+
+    # Cumulative cost cap stops scheduling before the next run could exceed max_cost_usd.
+    tracker = eval_diagnosis.EvalBudgetTracker(max_cost_usd=0.05, reserve_cost_usd=0.02)
+    assert tracker.can_schedule(uses_llm=True) is True
+    tracker.record(cost_usd=0.02, tokens=100)
+    assert tracker.can_schedule(uses_llm=True) is True
+    tracker.record(cost_usd=0.02, tokens=100)
+    # Remaining $0.01 < $0.02 reserve -> stops early before scheduling!
+    assert tracker.can_schedule(uses_llm=True) is False
+    assert tracker.stopped_early is True
+    assert "max_cost_usd" in str(tracker.stop_reason)
+
+    # Gateway halting error (max_tokens=1) stops the outer loop immediately without running remaining cases.
+    report_halt = eval_diagnosis.run_evaluation(
+        execution_mode="mock",
+        seeds=[42],
+        modes=["s"],
+        max_tokens=1,
+    )
+    bs_halt = report_halt["budget_summary"]
+    assert bs_halt["stopped_early"] is True
+    assert "gateway halting" in str(bs_halt["stop_reason"]).lower()
+    assert bs_halt["executed_runs"] == 1
+    assert bs_halt["skipped_runs"] == 6
+    assert len(report_halt["per_case_runs"]) == 1
+
+    # Cumulative token cap across cases stops via preflight reserve before case 2 could overshoot.
+    fake_ask = {
+        "question": "q",
+        "causes_ranked": [{"cause_id": "creative_fatigue", "prob": 0.7, "evidence_ar": "x"}],
+        "recommendation_ar": "r",
+        "numbers_from_code": {},
+        "agent_trace": [{"role": "diagnostician", "step": "llm", "tokens_in": 300, "tokens_out": 50, "tokens_cached": 0, "cost_usd": 0.0, "replay_id": "b1"}],
+        "tokens": {"in": 300, "out": 50, "cached": 0},
+        "cost_usd": 0.0,
+        "mode": "s",
+    }
+    with patch("agents.ask_team", return_value=fake_ask):
+        report_cum = eval_diagnosis.run_evaluation(
+            execution_mode="mock",
+            seeds=[42],
+            modes=["s"],
+            max_tokens=500,
+        )
+    bs_cum = report_cum["budget_summary"]
+    assert bs_cum["stopped_early"] is True
+    assert bs_cum["executed_runs"] == 1
+    assert bs_cum["skipped_runs"] == 6
+    assert bs_cum["spent_tokens"] == 350
+    assert bs_cum["remaining_tokens"] == 150
+    assert bs_cum["limitations"]
+    assert len(report_cum["per_case_runs"]) == 1
+
+
+def test_global_budget_clamps_per_gateway_limits_without_loosening(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GATEWAY_MAX_COST_USD", "0.25")
+    monkeypatch.setenv("GATEWAY_MAX_TOKENS", "5000")
+    monkeypatch.setenv("GATEWAY_MAX_TENANT_COST_USD", "0.20")
+
+    # Remaining global budget tighter than gateway defaults -> clamps down.
+    tight = eval_diagnosis.EvalBudgetTracker(max_cost_usd=0.10, max_tokens=1200)
+    tight.record(cost_usd=0.04, tokens=200)
+    env_tight = eval_diagnosis._env_for_execution_mode("mock", None, budget=tight)
+    assert float(env_tight["GATEWAY_MAX_COST_USD"]) == pytest.approx(0.06)
+    assert float(env_tight["GATEWAY_MAX_TENANT_COST_USD"]) == pytest.approx(0.06)
+    assert int(env_tight["GATEWAY_MAX_TOKENS"]) == 1000
+
+    # Remaining global budget looser than gateway defaults -> preserves tighter gateway caps.
+    loose = eval_diagnosis.EvalBudgetTracker(max_cost_usd=5.0, max_tokens=90_000)
+    env_loose = eval_diagnosis._env_for_execution_mode("mock", None, budget=loose)
+    assert float(env_loose["GATEWAY_MAX_COST_USD"]) == pytest.approx(0.25)
+    assert float(env_loose["GATEWAY_MAX_TENANT_COST_USD"]) == pytest.approx(0.20)
+    assert int(env_loose["GATEWAY_MAX_TOKENS"]) == 5000
+
+
+def test_replay_env_consistency_across_real_replay_and_fake(monkeypatch: pytest.MonkeyPatch) -> None:
+    from gateway.config import GatewayConfig
+
+    # Inherited shell pollution: both GATEWAY_REPLAY=1 and GATEWAY_FAKE_ONLY=1 set!
+    monkeypatch.setenv("GATEWAY_REPLAY", "1")
+    monkeypatch.setenv("GATEWAY_FAKE_ONLY", "1")
+    monkeypatch.setenv("OPENAI_API_KEY", "test-key-placeholder")
+    monkeypatch.setenv("GATEWAY_MODELS", "gpt-4o-mini")
+
+    # Real mode MUST disable replay_mode and fake_only regardless of inherited shell vars.
+    with eval_diagnosis._temp_env(eval_diagnosis._env_for_execution_mode("real", None)):
+        cfg_real = GatewayConfig.from_env()
+        assert cfg_real.replay_mode is False
+        assert cfg_real.fake_only is False
+        assert cfg_real.enable_replay is True
+
+    # Replay mode MUST enable replay_mode and disable fake_only.
+    monkeypatch.setenv("GATEWAY_REPLAY", "0")
+    with eval_diagnosis._temp_env(eval_diagnosis._env_for_execution_mode("replay", None)):
+        cfg_replay = GatewayConfig.from_env()
+        assert cfg_replay.replay_mode is True
+        assert cfg_replay.fake_only is False
+        assert cfg_replay.enable_replay is True
+
+    # Mock mode MUST enable fake_only and disable replay_mode even if GATEWAY_REPLAY=1 was set.
+    monkeypatch.setenv("GATEWAY_REPLAY", "1")
+    with eval_diagnosis._temp_env(eval_diagnosis._env_for_execution_mode("mock", None)):
+        cfg_mock = GatewayConfig.from_env()
+        assert cfg_mock.fake_only is True
+        assert cfg_mock.replay_mode is False
+
+
+def test_latency_metrics_recorded_for_success_and_failure() -> None:
+    state = {"history": [{"week_start": "2025-01-13", "spend": 100.0, "revenue": 150.0, "delivered": 8, "refused": 2}]}
+    row_ok, err_ok = eval_diagnosis._run_one("d0", "creative_fatigue", ["creative_fatigue"], 42, 8, state, "تشخيص")
+    assert err_ok is None
+    assert isinstance(row_ok["latency_ms"], float) and row_ok["latency_ms"] >= 0.0
+
+    with patch("agents.ask_team", side_effect=RuntimeError("boom")):
+        row_err, err_obj = eval_diagnosis._run_one("s", "creative_fatigue", ["creative_fatigue"], 42, 8, state, "تشخيص")
+    assert err_obj is not None
+    assert isinstance(row_err["latency_ms"], float) and row_err["latency_ms"] >= 0.0
+    assert err_obj["latency_ms"] == row_err["latency_ms"]
+
+    summary_d0 = eval_diagnosis._summarize_mode("d0", [row_ok], execution_mode="mock")
+    summary_s = eval_diagnosis._summarize_mode("s", [row_err], execution_mode="mock")
+    assert isinstance(summary_d0["avg_latency_ms"], float) and summary_d0["avg_latency_ms"] >= 0.0
+    assert isinstance(summary_s["avg_latency_ms"], float) and summary_s["avg_latency_ms"] >= 0.0
+
+    report = eval_diagnosis.run_mock_evaluation(seeds=[42], modes=["d0"])
+    assert isinstance(report["avg_latency_ms"], float) and report["avg_latency_ms"] >= 0.0
+    assert isinstance(report["total_duration_s"], float) and report["total_duration_s"] >= 0.0
+    assert report["budget_summary"]["stopped_early"] is False
+    assert report["budget_summary"]["skipped_runs"] == 0
+
+
+

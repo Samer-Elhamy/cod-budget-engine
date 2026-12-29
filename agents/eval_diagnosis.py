@@ -25,9 +25,12 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import os
 import sys
+import time
 from contextlib import contextmanager
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Iterator
@@ -117,26 +120,185 @@ def _temp_env(overrides: dict[str, str | None]) -> Iterator[None]:
                 os.environ[k] = v
 
 
-def _env_for_execution_mode(execution_mode: str, kb_enabled: bool | None) -> dict[str, str | None]:
+BUDGET_LIMITATIONS: list[str] = [
+    "Actual provider cost and tokens are reported only after each request completes; "
+    "a single in-flight request can exceed the remaining global budget if its actual usage exceeds the preflight estimate.",
+    "Preflight reservation uses the explicit reserve if provided, or the maximum observed per-run usage from prior executed runs.",
+    "Mock-mode token budget checks use len//4 estimated tokens (not real provider tokenization).",
+]
+
+
+def _validate_optional_non_negative_float(name: str, val: float | None) -> float | None:
+    if val is None:
+        return None
+    if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(float(val)) or float(val) < 0.0:
+        raise ValueError(f"{name} must be a finite non-negative number, got {val!r}")
+    return float(val)
+
+
+def _validate_optional_non_negative_int(name: str, val: int | None) -> int | None:
+    if val is None:
+        return None
+    if isinstance(val, bool) or not isinstance(val, int) or val < 0:
+        raise ValueError(f"{name} must be a non-negative integer, got {val!r}")
+    return int(val)
+
+
+@dataclass
+class EvalBudgetTracker:
+    """Cumulative global budget across all cases, seeds, and modes (never resets)."""
+
+    max_cost_usd: float | None = None
+    max_tokens: int | None = None
+    reserve_cost_usd: float | None = None
+    reserve_tokens: int | None = None
+    spent_cost_usd: float = 0.0
+    spent_tokens: int = 0
+    max_observed_cost_usd: float = 0.0
+    max_observed_tokens: int = 0
+    stopped_early: bool = False
+    stop_reason: str | None = None
+    executed_runs: int = 0
+    skipped_runs: int = 0
+    limitations: list[str] = field(default_factory=lambda: list(BUDGET_LIMITATIONS))
+
+    def remaining_cost_usd(self) -> float | None:
+        if self.max_cost_usd is None:
+            return None
+        return max(0.0, self.max_cost_usd - self.spent_cost_usd)
+
+    def remaining_tokens(self) -> int | None:
+        if self.max_tokens is None:
+            return None
+        return max(0, self.max_tokens - self.spent_tokens)
+
+    def next_cost_reserve(self) -> float:
+        if self.reserve_cost_usd is not None:
+            return self.reserve_cost_usd
+        return self.max_observed_cost_usd
+
+    def next_token_reserve(self) -> int:
+        if self.reserve_tokens is not None:
+            return self.reserve_tokens
+        return self.max_observed_tokens
+
+    def can_schedule(self, *, uses_llm: bool) -> bool:
+        """Check before launching a run; D0 (zero tokens/$0) is never blocked."""
+        if self.stopped_early:
+            return False
+        if not uses_llm:
+            return True
+        if self.max_cost_usd is not None:
+            rem_cost = self.max_cost_usd - self.spent_cost_usd
+            if rem_cost <= 0.0 or (
+                self.next_cost_reserve() > 0.0 and rem_cost + 1e-12 < self.next_cost_reserve()
+            ):
+                self.stopped_early = True
+                self.stop_reason = (
+                    f"global max_cost_usd ({self.max_cost_usd:.6f}) exhausted or insufficient for preflight reserve "
+                    f"(spent={self.spent_cost_usd:.6f}, reserve={self.next_cost_reserve():.6f})"
+                )
+                return False
+        if self.max_tokens is not None:
+            rem_tok = self.max_tokens - self.spent_tokens
+            if rem_tok <= 0 or (
+                self.next_token_reserve() > 0 and rem_tok < self.next_token_reserve()
+            ):
+                self.stopped_early = True
+                self.stop_reason = (
+                    f"global max_tokens ({self.max_tokens}) exhausted or insufficient for preflight reserve "
+                    f"(spent={self.spent_tokens}, reserve={self.next_token_reserve()})"
+                )
+                return False
+        return True
+
+    def record(self, *, cost_usd: float, tokens: int) -> None:
+        c = max(0.0, float(cost_usd))
+        t = max(0, int(tokens))
+        self.executed_runs += 1
+        self.spent_cost_usd += c
+        self.spent_tokens += t
+        if c > self.max_observed_cost_usd:
+            self.max_observed_cost_usd = c
+        if t > self.max_observed_tokens:
+            self.max_observed_tokens = t
+        if not self.stopped_early:
+            if self.max_cost_usd is not None and self.spent_cost_usd >= self.max_cost_usd:
+                self.stopped_early = True
+                self.stop_reason = (
+                    f"global max_cost_usd ({self.max_cost_usd:.6f}) reached after run "
+                    f"(spent={self.spent_cost_usd:.6f})"
+                )
+            elif self.max_tokens is not None and self.spent_tokens >= self.max_tokens:
+                self.stopped_early = True
+                self.stop_reason = (
+                    f"global max_tokens ({self.max_tokens}) reached after run "
+                    f"(spent={self.spent_tokens})"
+                )
+
+    def to_summary(self) -> dict[str, Any]:
+        return {
+            "max_cost_usd": self.max_cost_usd,
+            "max_tokens": self.max_tokens,
+            "reserve_cost_usd_per_run": self.reserve_cost_usd,
+            "reserve_tokens_per_run": self.reserve_tokens,
+            "spent_cost_usd": round(self.spent_cost_usd, 8),
+            "spent_tokens": self.spent_tokens,
+            "remaining_cost_usd": (
+                round(self.remaining_cost_usd(), 8) if self.remaining_cost_usd() is not None else None
+            ),
+            "remaining_tokens": self.remaining_tokens(),
+            "stopped_early": self.stopped_early,
+            "stop_reason": self.stop_reason,
+            "executed_runs": self.executed_runs,
+            "skipped_runs": self.skipped_runs,
+            "limitations": list(self.limitations),
+        }
+
+
+def _env_for_execution_mode(
+    execution_mode: str,
+    kb_enabled: bool | None,
+    *,
+    budget: EvalBudgetTracker | None = None,
+) -> dict[str, str | None]:
     if execution_mode not in EXECUTION_MODES:
         raise ValueError(f"Unsupported execution_mode={execution_mode!r}; expected one of {EXECUTION_MODES}")
     env: dict[str, str | None] = {}
     if execution_mode == "mock":
         env["GATEWAY_FAKE_ONLY"] = "1"
         env["GATEWAY_MODE"] = "fake"
+        env["GATEWAY_REPLAY"] = "0"
         env["GATEWAY_REPLAY_MODE"] = "0"
     elif execution_mode == "replay":
         env["GATEWAY_FAKE_ONLY"] = "0"
         env["GATEWAY_MODE"] = "replay"
+        env["GATEWAY_REPLAY"] = "1"
         env["GATEWAY_REPLAY_MODE"] = "1"
         env["GATEWAY_ENABLE_REPLAY"] = "1"
     else:  # real
         env["GATEWAY_FAKE_ONLY"] = None
         env["GATEWAY_MODE"] = "real"
+        env["GATEWAY_REPLAY"] = "0"
         env["GATEWAY_REPLAY_MODE"] = "0"
         env["GATEWAY_ENABLE_REPLAY"] = "1"
     if kb_enabled is not None:
         env["COD_KB_ENABLED"] = "1" if kb_enabled else "0"
+    if budget is not None:
+        rem_cost = budget.remaining_cost_usd()
+        if rem_cost is not None:
+            raw_gw_cost = os.environ.get("GATEWAY_MAX_COST_USD")
+            gw_cost = float(raw_gw_cost) if raw_gw_cost is not None else 1.0
+            eff_cost = min(gw_cost, rem_cost)
+            env["GATEWAY_MAX_COST_USD"] = str(eff_cost)
+            raw_gw_tenant = os.environ.get("GATEWAY_MAX_TENANT_COST_USD")
+            gw_tenant = float(raw_gw_tenant) if raw_gw_tenant is not None else 10.0
+            env["GATEWAY_MAX_TENANT_COST_USD"] = str(min(gw_tenant, rem_cost))
+        rem_tok = budget.remaining_tokens()
+        if rem_tok is not None:
+            raw_gw_tok = os.environ.get("GATEWAY_MAX_TOKENS")
+            gw_tok = int(raw_gw_tok) if raw_gw_tok is not None else 50_000
+            env["GATEWAY_MAX_TOKENS"] = str(min(gw_tok, rem_tok))
     return env
 
 
@@ -349,6 +511,7 @@ def _run_one(
     execution_mode: str = "mock",
     auto_escalate: bool = False,
     kb_enabled: bool | None = None,
+    budget: EvalBudgetTracker | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any] | None]:
     from agents import ask_team
     from agents.tools.or_tools import metrics_summary_with_notes
@@ -404,13 +567,15 @@ def _run_one(
         "mock_tokens_estimated": None,
         "tokens_actual": None,
         "cost_usd_actual": None,
+        "latency_ms": None,
         "error": None,
     }
     failure: dict[str, Any] | None = None
 
-    env_overrides = _env_for_execution_mode(execution_mode, kb_enabled)
+    env_overrides = _env_for_execution_mode(execution_mode, kb_enabled, budget=budget)
     with _temp_env(env_overrides):
         reset_gateway()
+        t0 = time.perf_counter()
         try:
             res = ask_team(
                 question,
@@ -420,6 +585,7 @@ def _run_one(
                 auto_escalate=effective_auto,
             )
         except Exception as exc:  # noqa: BLE001 — record failures without dropping from denominator
+            record["latency_ms"] = round((time.perf_counter() - t0) * 1000.0, 3)
             record["error"] = f"{type(exc).__name__}: {exc}"
             failure = {
                 "mode": mode,
@@ -428,8 +594,10 @@ def _run_one(
                 "seed": seed,
                 "error_type": type(exc).__name__,
                 "error_message": str(exc),
+                "latency_ms": record["latency_ms"],
             }
             return record, failure
+        record["latency_ms"] = round((time.perf_counter() - t0) * 1000.0, 3)
 
     record["effective_mode"] = res.get("mode", requested_mode)
     raw_ids = [str(c["cause_id"]) for c in (res.get("causes_ranked") or []) if isinstance(c, dict) and c.get("cause_id")]
@@ -620,6 +788,12 @@ def _summarize_mode(
     llm_runs = [r for r in non_blocked if (r.get("llm_steps_executed") or 0) > 0]
     missing_replay = sum(1 for r in llm_runs if not r.get("replay_ids"))
 
+    latencies = [
+        float(r["latency_ms"])
+        for r in rows
+        if isinstance(r.get("latency_ms"), (int, float)) and not isinstance(r.get("latency_ms"), bool)
+    ]
+
     summary: dict[str, Any] = {
         "runs_total": total,
         "exception_rate": round(len(errors) / total, 4) if total else None,
@@ -633,6 +807,7 @@ def _summarize_mode(
         "taxonomy_summary": _summarize_taxonomy(non_blocked, symptom_signals_only=(mode == "d0")),
         "kb_summary": _summarize_kb(non_blocked),
         "halting_summary": _summarize_halting(non_blocked),
+        "avg_latency_ms": _avg(latencies),
         "missing_replay_id_rate": round(missing_replay / len(llm_runs), 4) if llm_runs else None,
         "real_tokens": None,
         "real_cost_usd": None,
@@ -745,13 +920,25 @@ def run_evaluation(
     known_causes_path: Path = KNOWN_CAUSES_PATH,
     auto_escalate: bool = False,
     kb_enabled: bool | None = None,
+    max_cost_usd: float | None = None,
+    max_tokens: int | None = None,
+    reserve_cost_usd: float | None = None,
+    reserve_tokens: int | None = None,
 ) -> dict[str, Any]:
     """Run reproducible evaluation across known dev causes + no-cause control."""
     if execution_mode not in EXECUTION_MODES:
         raise ValueError(f"Unsupported execution_mode={execution_mode!r}; expected one of {EXECUTION_MODES}")
 
+    budget = EvalBudgetTracker(
+        max_cost_usd=_validate_optional_non_negative_float("max_cost_usd", max_cost_usd),
+        max_tokens=_validate_optional_non_negative_int("max_tokens", max_tokens),
+        reserve_cost_usd=_validate_optional_non_negative_float("reserve_cost_usd", reserve_cost_usd),
+        reserve_tokens=_validate_optional_non_negative_int("reserve_tokens", reserve_tokens),
+    )
+
+    eval_t0 = time.perf_counter()
     real_cfg: dict[str, Any] | None = None
-    env_overrides = _env_for_execution_mode(execution_mode, kb_enabled)
+    env_overrides = _env_for_execution_mode(execution_mode, kb_enabled, budget=budget)
     with _temp_env(env_overrides):
         if execution_mode == "real":
             real_cfg = _verify_real_gateway_config()
@@ -768,8 +955,15 @@ def run_evaluation(
                 raise ValueError(f"Missing pre-committed snapshot week for case_id={case_id}")
             snap_week = LOCKED_SNAPSHOT_WEEKS[case_id]
             for seed in seeds:
+                if budget.stopped_early and any((auto_escalate or m != "d0") for m in modes):
+                    budget.skipped_runs += len(modes)
+                    continue
                 state = build_case_snapshot(case_id, seed, snap_week)
                 for mode in modes:
+                    uses_llm = auto_escalate or mode != "d0"
+                    if not budget.can_schedule(uses_llm=uses_llm):
+                        budget.skipped_runs += 1
+                        continue
                     row, err = _run_one(
                         mode,
                         case_id,
@@ -781,10 +975,29 @@ def run_evaluation(
                         execution_mode=execution_mode,
                         auto_escalate=auto_escalate,
                         kb_enabled=kb_enabled,
+                        budget=budget,
                     )
                     all_rows.append(row)
                     if err is not None:
                         failures.append(err)
+                        if "gateway halting:" in str(err.get("error_message", "")).lower():
+                            budget.stopped_early = True
+                            budget.stop_reason = f"gateway halting triggered: {err['error_message']}"
+                    run_cost = float(row.get("cost_usd_actual") or 0.0)
+                    tok_obj = (
+                        row.get("mock_tokens_estimated")
+                        if execution_mode == "mock"
+                        else row.get("tokens_actual")
+                    ) or {}
+                    run_tok = int(tok_obj.get("in", 0) or 0) + int(tok_obj.get("out", 0) or 0)
+                    budget.record(cost_usd=run_cost, tokens=run_tok)
+
+    total_duration_s = round(time.perf_counter() - eval_t0, 4)
+    all_latencies = [
+        float(r["latency_ms"])
+        for r in all_rows
+        if isinstance(r.get("latency_ms"), (int, float)) and not isinstance(r.get("latency_ms"), bool)
+    ]
 
     metrics_by_mode = {
         mode: _summarize_mode(
@@ -830,6 +1043,9 @@ def run_evaluation(
         "question": question,
         "real_tokens": real_tokens_total,
         "real_cost_usd": real_cost_total,
+        "avg_latency_ms": _avg(all_latencies),
+        "total_duration_s": total_duration_s,
+        "budget_summary": budget.to_summary(),
         "mock_limitations": list(MOCK_LIMITATIONS) if is_mock else [],
         "generated_at_utc": datetime.now(UTC).isoformat(),
         "metrics_by_mode": metrics_by_mode,
@@ -846,6 +1062,10 @@ def run_mock_evaluation(
     known_causes_path: Path = KNOWN_CAUSES_PATH,
     auto_escalate: bool = False,
     kb_enabled: bool | None = None,
+    max_cost_usd: float | None = None,
+    max_tokens: int | None = None,
+    reserve_cost_usd: float | None = None,
+    reserve_tokens: int | None = None,
 ) -> dict[str, Any]:
     """Backwards-compatible wrapper for offline MOCK evaluation."""
     return run_evaluation(
@@ -856,6 +1076,10 @@ def run_mock_evaluation(
         known_causes_path=known_causes_path,
         auto_escalate=auto_escalate,
         kb_enabled=kb_enabled,
+        max_cost_usd=max_cost_usd,
+        max_tokens=max_tokens,
+        reserve_cost_usd=reserve_cost_usd,
+        reserve_tokens=reserve_tokens,
     )
 
 
@@ -866,6 +1090,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--modes", default="d0,s,s_plus", help="Comma-separated modes (d0, s, s_plus, auto).")
     parser.add_argument("--auto-escalate", action="store_true", help="Enable L0-L3 triage routing.")
     parser.add_argument("--kb", choices=("inherit", "on", "off"), default="inherit", help="Control COD_KB_ENABLED.")
+    parser.add_argument("--max-cost-usd", type=float, default=None, help="Cumulative global cost cap across all runs.")
+    parser.add_argument("--max-tokens", type=int, default=None, help="Cumulative global token cap across all runs.")
+    parser.add_argument("--reserve-cost-usd", type=float, default=None, help="Optional per-run preflight cost reservation.")
+    parser.add_argument("--reserve-tokens", type=int, default=None, help="Optional per-run preflight token reservation.")
     parser.add_argument("--out", default=str(DEFAULT_OUT_PATH), help="Output JSON path (must be outside repo).")
     parser.add_argument("--question", default=DEFAULT_QUESTION_AR, help="Diagnosis prompt used across all modes.")
     args = parser.parse_args(argv)
@@ -885,6 +1113,10 @@ def main(argv: list[str] | None = None) -> int:
         question=args.question,
         auto_escalate=args.auto_escalate,
         kb_enabled=kb_override,
+        max_cost_usd=args.max_cost_usd,
+        max_tokens=args.max_tokens,
+        reserve_cost_usd=args.reserve_cost_usd,
+        reserve_tokens=args.reserve_tokens,
     )
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -893,6 +1125,9 @@ def main(argv: list[str] | None = None) -> int:
             {
                 "out": str(out_path),
                 "execution_mode": report["execution_mode"],
+                "total_duration_s": report["total_duration_s"],
+                "avg_latency_ms": report["avg_latency_ms"],
+                "budget_summary": report["budget_summary"],
                 "metrics_by_mode": report["metrics_by_mode"],
             },
             ensure_ascii=False,
