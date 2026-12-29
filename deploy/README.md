@@ -12,7 +12,7 @@ It provisions:
 - `cod-budget-redis` — private Key Value (Redis) service.
 - `cod-budget-db` — PostgreSQL database.
 
-The API, worker, and Beat scheduler receive `CELERY_BROKER_URL` and `CELERY_RESULT_BACKEND` from the same private Redis service. The worker and Beat scheduler inherit the API's generated production secrets and required account-password settings so their production configuration validates consistently. Keep exactly one Beat instance to avoid duplicate periodic task dispatch.
+The API, worker, and Beat scheduler receive one `REDIS_URL` connection string from the same private Redis service. Backend settings derive Celery broker database `/0` and result-backend database `/1` from that URL, matching the local Docker Compose layout. The worker and Beat scheduler inherit the API's generated production secrets and required account-password settings so their production configuration validates consistently. Keep exactly one Beat instance to avoid duplicate periodic task dispatch.
 
 Both Render application services deploy from `main` only after GitHub checks pass (`autoDeployTrigger: checksPass`). Confirm the Render Blueprint is connected to this repository and that its selected path is `deploy/render.yaml`.
 
