@@ -127,10 +127,11 @@ services:
     name: cod-budget-redis
     plan: 256mb
     ipAllowList: []
-    maxmemoryPolicy: allkeys-lru
+    maxmemoryPolicy: noeviction
 
 databases:
   - name: cod-budget-db
     plan: 0.5c-1g
     databaseName: cod_budget
     user: cod
+    ipAllowList: []
