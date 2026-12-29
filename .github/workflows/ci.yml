@@ -67,10 +67,12 @@ jobs:
       - uses: oven-sh/setup-bun@v2
       - run: bun install --no-save
       - run: bun run lint
-      - run: bun run build
+      - name: Build with production settings
+        run: bun run build
         env:
-          VITE_MOCK: "1"
-          VITE_API_URL: ""
+          CONTEXT: production
+          VITE_MOCK: "0"
+          VITE_API_URL: "https://api.example.invalid"
       - run: bun run typecheck
 
   prompt-freeze-cross-platform:
