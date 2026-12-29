@@ -2,9 +2,12 @@ from __future__ import annotations
 
 from collections.abc import Generator
 from contextvars import ContextVar
+from pathlib import Path
 
+from alembic import command
+from alembic.config import Config
 from sqlalchemy import event, text
-from sqlmodel import Session, SQLModel, create_engine
+from sqlmodel import Session, create_engine
 
 from backend.app.core.config import settings
 
@@ -24,7 +27,10 @@ admin_context: ContextVar[bool] = ContextVar("is_admin", default=False)
 
 
 def init_db() -> None:
-    SQLModel.metadata.create_all(engine)
+    """Apply the canonical Alembic schema instead of bypassing migrations."""
+    repo_root = Path(__file__).resolve().parents[3]
+    alembic_config = Config(str(repo_root / "alembic.ini"))
+    command.upgrade(alembic_config, "head")
 
 
 def _is_postgres(session: Session) -> bool:

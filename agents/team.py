@@ -69,7 +69,12 @@ def _run_linear_team(
         tool_results.append({"plan_week_error": str(e)})
 
     pipe = pipeline_for_mode(route_mode(mode))
-    merged: dict[str, Any] = {"causes_ranked": [], "recommendation_ar": "", "recommendation_en": ""}
+    merged: dict[str, Any] = {
+        "causes_ranked": [],
+        "recommendation_ar": "",
+        "recommendation_en": "",
+        "diagnosis_level": "root_cause",
+    }
     replay_id: str | None = None
 
     for role in pipe:
@@ -84,6 +89,8 @@ def _run_linear_team(
         out, tr = run_agent_step(role, user, state, tool_results, tenant_id, pf)
         trace.append(tr)
         halting.record_tokens(tr["tokens_in"], tr["tokens_out"])
+        if out.get("diagnosis_level") in ("symptom", "root_cause"):
+            merged["diagnosis_level"] = out["diagnosis_level"]
         if "causes_ranked" in out:
             causes = out["causes_ranked"]
             for cause in causes:
@@ -172,11 +179,13 @@ def run_team(
         merged.setdefault("causes_ranked", d["causes_ranked"])
         merged.setdefault("recommendation_ar", d["recommendation_ar"])
         merged.setdefault("recommendation_en", d["recommendation_en"])
+        merged["diagnosis_level"] = d["diagnosis_level"]
         numbers = d.get("numbers_from_code", numbers)
 
     return {
         "question": question,
         "causes_ranked": merged.get("causes_ranked", []),
+        "diagnosis_level": merged.get("diagnosis_level", "root_cause"),
         "recommendation_ar": merged.get("recommendation_ar", ""),
         "recommendation_en": merged.get("recommendation_en", ""),
         "numbers_from_code": numbers,
