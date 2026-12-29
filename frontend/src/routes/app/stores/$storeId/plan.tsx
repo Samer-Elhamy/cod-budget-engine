@@ -81,7 +81,7 @@ function PlanPage() {
         </CardHeader>
         <CardContent>
           {plan.validator.violations.map((violation) => (
-            <p key={violation.code} className="text-sm text-destructive">{violation.message_ar}</p>
+            <p key={violation.code} className="text-sm text-destructive">{language === "ar" ? violation.message_ar : violation.message_en || "The plan failed a constraint validation check."}</p>
           ))}
           {plan.validator.passed && (
             <p className="text-sm text-muted-foreground">{t("plan.allConstraintsMet")}</p>
@@ -107,7 +107,7 @@ function PlanPage() {
                   <TableCell>{allocation.ad_set_name ?? allocation.ad_set_id}</TableCell>
                   <TableCell>{formatEGP(allocation.budget, language)}</TableCell>
                   <TableCell dir="ltr">{formatPct(allocation.change_pct, language)}</TableCell>
-                  <TableCell className="max-w-md">{allocation.reason_ar}</TableCell>
+                  <TableCell className="max-w-md">{language === "ar" ? allocation.reason_ar : allocation.reason_en || "No English explanation is available for this allocation."}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -121,7 +121,7 @@ function PlanPage() {
           <ul className="list-disc ps-5 space-y-1">
             {plan.discounts.map((discount) => (
               <li key={discount.product_id}>
-                {discount.product_name ?? discount.product_id} — {t("plan.discount")} {formatPct(discount.discount, language)}: {discount.reason_ar}
+                {discount.product_name ?? discount.product_id} — {t("plan.discount")} {formatPct(discount.discount, language)} : {language === "ar" ? discount.reason_ar : discount.reason_en || "No English explanation is available for this discount."}
               </li>
             ))}
           </ul>
@@ -146,8 +146,8 @@ function PlanPage() {
           {recs.map((recommendation) => (
             <div key={recommendation.id} className="flex flex-wrap justify-between gap-3 rounded-lg border p-3">
               <div>
-                <p className="font-medium">{recommendation.title_ar}</p>
-                <p className="text-sm text-muted-foreground">{recommendation.detail_ar}</p>
+                <p className="font-medium">{language === "ar" ? recommendation.title_ar : recommendation.title_en || recommendation.title_ar}</p>
+                <p className="text-sm text-muted-foreground">{language === "ar" ? recommendation.detail_ar : recommendation.detail_en || "No English explanation is available for this recommendation."}</p>
               </div>
               <div className="flex gap-2">
                 <Button data-testid={`approve-${recommendation.id}`} size="sm" onClick={() => approve.mutate(recommendation.id)}>
