@@ -70,12 +70,20 @@ def creative(
     brief: str,
     state: dict[str, Any],
     tenant_id: str | None = None,
+    selected_discounts: list[dict[str, Any]] | None = None,
+    customer_constraints: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     try:
         from agents import creative as real_creative
     except Exception as exc:  # noqa: BLE001
         raise RuntimeError("مسار الإبداع غير متاح حاليًا.") from exc
-    return real_creative(brief, state, tenant_id=tenant_id)
+    return real_creative(
+        brief,
+        state,
+        tenant_id=tenant_id,
+        selected_discounts=selected_discounts or [],
+        customer_constraints=customer_constraints or [],
+    )
 
 
 def translate_constraints(
