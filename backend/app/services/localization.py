@@ -179,3 +179,43 @@ def upload_error_english(error: dict[str, Any]) -> dict[str, Any]:
         f"Row {localized['row']}" if localized.get("row") is not None else "File"
     )
     return localized
+
+
+HTTP_ERRORS_EN: dict[str, str] = {
+    "بيانات الدخول غير صحيحة": "The email or password is incorrect.",
+    "غير مصرح": "You are not authorized to perform this action.",
+    "لا توجد بيانات متجر فعلية": "No real store data is available yet.",
+    "لا توجد خطة محفوظة لهذا الأسبوع.": "No saved plan exists for this week.",
+    "التوصية غير موجودة": "The recommendation could not be found.",
+    "الملاحظة مطلوبة عند الرفض": "A rejection note is required.",
+    "EasyOrders يحتاج access_token.": "EasyOrders requires an access token.",
+    "خدمة الوكلاء غير متاحة حاليًا.": "The agent service is currently unavailable.",
+    "خدمة تحويل الرسائل إلى قيود غير متاحة حاليًا.": "The customer-constraint service is currently unavailable.",
+    "تم حظر الطلب بواسطة فحص الأمان.": "The request was blocked by the safety checks.",
+    "تم حظر الرسالة لأسباب أمنية.": "The message was blocked by the safety checks.",
+}
+
+
+def localize_http_error(detail: Any) -> str:
+    """Return a safe English error without exposing structured internal details."""
+    if isinstance(detail, str):
+        exact = HTTP_ERRORS_EN.get(detail)
+        if exact:
+            return exact
+        lowered = detail.casefold()
+        if "غير صالح" in detail or "مطلوب" in detail or "ناقص" in detail:
+            return "The request contains missing or invalid information. Review the submitted fields."
+        if "غير متاح" in detail or "فشل" in detail or "تعذر" in detail:
+            return "The request could not be completed. Please try again or contact support."
+        if "يتجاوز الحد المسموح" in detail:
+            return "The uploaded file exceeds the permitted size limit."
+        if "لا يمكن تغيير توصية حالتها الحالية" in detail:
+            return "This recommendation has already been resolved and cannot be changed again."
+        if "مرفوض" in detail or "حظر" in detail:
+            return "The request was rejected by the applicable safety or validation rules."
+        if "الشهر يجب أن يكون بصيغة" in detail:
+            return "Month must use YYYY-MM format."
+        return "The request could not be completed. Please review the input and try again."
+    if isinstance(detail, (dict, list)):
+        return "The request contains invalid or incomplete data. Review the submitted fields."
+    return "The request could not be completed. Please try again."
