@@ -53,11 +53,17 @@ def ask_team(
     return result
 
 
-def translate_constraints(
+def translate_constraints_with_audit(
     message: str,
     state: dict,
     tenant_id: str | None = None,
-) -> dict:
+) -> tuple[dict, dict]:
+    """Translate a client message into validated constraints plus audit metadata.
+
+    Follows the repository ``*_with_audit`` convention so callers that need
+    ``number_guard`` drop details, token/cost usage, or ``replay_id`` can read
+    them without polluting the ``PlanningConstraints`` contract dict.
+    """
     g = guard.check(message)
     if not g["safe"]:
         raise ValueError(f"Message blocked by guard: {g['reasons']}")
@@ -82,23 +88,26 @@ def translate_constraints(
         user_message=message,
     )
     raw_parsed = parse_json_content(res.content)
-    if isinstance(raw_parsed, dict):
-        pre_validation = constraint_checks.validate_constraints(raw_parsed, state)
-        if not pre_validation["passed"]:
-            reasons = "; ".join(
-                f"{v.get('code', 'INVALID')}: {v.get('message_ar', '')}"
-                for v in pre_validation["violations"]
-            )
-            raise ValueError(f"Constraints rejected: {reasons}")
-        parsed, _report = number_guard.audit_structured(
-            raw_parsed,
-            evidence,
-            role="constraint_translator",
+    if not isinstance(raw_parsed, dict):
+        raise ValueError(
+            "Constraints rejected: MALFORMED_JSON: لم يُرجع النموذج كائن JSON صالحًا للقيود."
         )
-    else:
-        parsed = {}
+    pre_validation = constraint_checks.validate_constraints(raw_parsed, state)
+    if not pre_validation["passed"]:
+        reasons = "; ".join(
+            f"{v.get('code', 'INVALID')}: {v.get('message_ar', '')}"
+            for v in pre_validation["violations"]
+        )
+        raise ValueError(f"Constraints rejected: {reasons}")
+    parsed, report = number_guard.audit_structured(
+        raw_parsed,
+        evidence,
+        role="constraint_translator",
+    )
     if not isinstance(parsed, dict):
-        parsed = {}
+        raise ValueError(
+            "Constraints rejected: MALFORMED_JSON: تعذر التحقق من بنية القيود المترجمة."
+        )
     validation = constraint_checks.validate_constraints(parsed, state)
     if not validation["passed"]:
         reasons = "; ".join(
@@ -108,6 +117,33 @@ def translate_constraints(
         raise ValueError(f"Constraints rejected: {reasons}")
     if validate_contract:
         validate_contract("constraints", parsed)
+    raw_tokens = res.tokens or {}
+    audit = {
+        "number_guard": report.summary(),
+        "dropped_constraints": list(report.dropped_constraints),
+        "number_flags": list(report.flags),
+        "validation": validation,
+        "tokens": {
+            "in": int(raw_tokens.get("in", 0)),
+            "out": int(raw_tokens.get("out", 0)),
+            "cached": int(raw_tokens.get("cached", 0)),
+        },
+        "cost_usd": float(res.cost_usd or 0.0),
+        "replay_id": getattr(res, "replay_id", None),
+    }
+    return parsed, audit
+
+
+def translate_constraints(
+    message: str,
+    state: dict,
+    tenant_id: str | None = None,
+) -> dict:
+    parsed, _audit = translate_constraints_with_audit(
+        message,
+        state,
+        tenant_id=tenant_id,
+    )
     return parsed
 
 
@@ -157,16 +193,46 @@ def creative(
     )
     offer_validation = {
         "passed": validation["passed"],
-        "violations": validation["violations"],
-        "rejected_offers": validation["rejected_offers"],
+        "violations": list(validation["violations"]),
+        "rejected_offers": list(validation["rejected_offers"]),
         "catalog_available": validation["catalog_available"],
         "approved_discounts_available": validation["approved_discounts_available"],
         "discounts_selected": validation["discounts_selected"],
     }
+    raw_angles = out.get("angles") if isinstance(out, dict) and isinstance(out.get("angles"), list) else []
+    out_check = guard.check_agent_output(out)
+    findings = list(out_check["findings"])
+    non_str_angles = [a for a in raw_angles if not isinstance(a, str)]
+    if non_str_angles:
+        nested_check = guard.check_agent_output(
+            {"angles": [json.dumps(a, ensure_ascii=False) for a in non_str_angles]}
+        )
+        findings.extend(nested_check["findings"])
+    if findings:
+        trace["output_injection_flags"] = findings
+        trace["security_rejected"] = True
+        offer_validation["passed"] = False
+        offer_validation["violations"].append(
+            {
+                "code": "OUTPUT_SECURITY_REJECTED",
+                "message_ar": "تم حجب مخرجات الكريتيف لأسباب أمنية.",
+            }
+        )
+        offer_validation["rejected_offers"] = (
+            list(out.get("offers")) if isinstance(out, dict) and isinstance(out.get("offers"), list) else offer_validation["rejected_offers"]
+        )
+        trace["offer_validation"] = offer_validation
+        return {
+            "angles": [],
+            "offers": [],
+            "trace": [trace],
+            "cost": float(trace.get("cost_usd", 0.0)),
+            "blocked": True,
+            "offer_validation": offer_validation,
+        }
     trace["offer_validation"] = offer_validation
-    angles = out.get("angles") if isinstance(out.get("angles"), list) else []
     return {
-        "angles": angles,
+        "angles": raw_angles,
         "offers": validation["valid_offers"],
         "trace": [trace],
         "cost": float(trace.get("cost_usd", 0.0)),
@@ -178,6 +244,7 @@ def creative(
 __all__ = [
     "ask_team",
     "translate_constraints",
+    "translate_constraints_with_audit",
     "creative",
     "guard",
     "trigger",
