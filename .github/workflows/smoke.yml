@@ -1,15 +1,39 @@
 name: Smoke E2E
 
 on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
   schedule:
     - cron: "0 6 * * *"
 
 jobs:
   playwright:
+    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      BASE_URL: ${{ vars.PRODUCTION_URL }}
+      API_BASE_URL: ${{ vars.API_BASE_URL }}
     steps:
       - uses: actions/checkout@v4
+      - name: Validate production endpoints
+        run: |
+          python - <<'PY'
+          import os
+          from urllib.parse import urlsplit
+
+          for name in ("BASE_URL", "API_BASE_URL"):
+              value = os.environ.get(name, "").strip()
+              if not value:
+                  raise SystemExit(f"::error::Set the GitHub Actions variable {'PRODUCTION_URL' if name == 'BASE_URL' else 'API_BASE_URL'}.")
+              parsed = urlsplit(value)
+              if parsed.scheme != "https" or not parsed.netloc or parsed.path not in ("", "/") or parsed.query or parsed.fragment:
+                  raise SystemExit(f"::error::{name} must be an HTTPS origin without a path, query, or fragment.")
+          PY
       - uses: oven-sh/setup-bun@v2
       - name: Install frontend
         working-directory: frontend
@@ -17,8 +41,6 @@ jobs:
       - name: Install Chromium
         working-directory: frontend
         run: bunx playwright install chromium --with-deps
-      - name: Run smoke
+      - name: Run non-mutating production smoke
         working-directory: frontend
-        env:
-          BASE_URL: ${{ vars.PRODUCTION_URL }}
         run: bunx playwright test -c ../tests/e2e/playwright.config.ts
