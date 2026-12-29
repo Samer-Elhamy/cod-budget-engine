@@ -26,6 +26,7 @@ _ROOT = Path(__file__).resolve().parents[1]
 _KNOWN_CAUSES_PATH = _ROOT / "sim" / "causes_known.json"
 
 UNKNOWN_CAUSE_ID = "unknown"
+L0_ELIGIBLE_KB_KINDS: frozenset[str] = frozenset({"playbook", "checklist"})
 D0_SYMPTOM_SIGNALS: frozenset[str] = frozenset(
     {
         "reject_rate_up",
@@ -114,6 +115,10 @@ def match_predefined_case(question: str, state: dict[str, Any]) -> dict[str, Any
 
     kb_hits = kb.search(question, k=1) if kb.is_kb_enabled() else []
     kb_doc_ids = [h.document.doc_id for h in kb_hits]
+    kb_kinds = [h.document.kind for h in kb_hits]
+    l0_eligible_kb_doc_ids = [
+        h.document.doc_id for h in kb_hits if h.document.kind in L0_ELIGIBLE_KB_KINDS
+    ]
 
     has_rules = bool(signal_ids)
     has_kb = bool(kb_hits)
@@ -135,6 +140,8 @@ def match_predefined_case(question: str, state: dict[str, Any]) -> dict[str, Any
         "numbers_from_code": dict(d0_out.get("numbers_from_code") or {}),
         "kb_hits": len(kb_hits),
         "kb_doc_ids": kb_doc_ids,
+        "kb_kinds": kb_kinds,
+        "l0_eligible_kb_doc_ids": l0_eligible_kb_doc_ids,
     }
 
 
@@ -212,6 +219,9 @@ def classify_escalation(
         for k in ("profit_week", "profit_prev", "reject_rate", "spend", "roas", "cash_collected")
     )
     has_kb = int(match.get("kb_hits") or 0) > 0
+    kb_kinds = list(match.get("kb_kinds") or [])
+    l0_eligible_kb_doc_ids = list(match.get("l0_eligible_kb_doc_ids") or [])
+    has_l0_eligible_kb = bool(l0_eligible_kb_doc_ids)
     multi_signal = len(signal_ids) >= 2
 
     reasons: list[str] = []
@@ -241,6 +251,8 @@ def classify_escalation(
         reasons.append("single_signal")
     if has_kb:
         reasons.append("kb_match")
+    if has_l0_eligible_kb:
+        reasons.append("kb_l0_eligible")
 
     if (
         validator_violation
@@ -263,7 +275,7 @@ def classify_escalation(
         or cash_negative
     ):
         level = "L2"
-    elif len(signal_ids) == 1 and has_any_kpi and not has_kb:
+    elif len(signal_ids) == 1 and has_any_kpi and not has_l0_eligible_kb:
         level = "L1"
     else:
         level = "L0"
@@ -277,6 +289,8 @@ def classify_escalation(
         "matched_source": match.get("source", "none"),
         "signal_ids": signal_ids,
         "kb_doc_ids": list(match.get("kb_doc_ids") or []),
+        "kb_kinds": kb_kinds,
+        "l0_eligible_kb_doc_ids": l0_eligible_kb_doc_ids,
         "non_finite_kpis": bad_kpis,
     }
 

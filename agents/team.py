@@ -199,6 +199,8 @@ def run_team(
             "matched_source": triage["matched_source"],
             "diagnostic_signals": match["diagnostic_signals"],
             "kb_doc_ids": triage["kb_doc_ids"],
+            "kb_kinds": triage["kb_kinds"],
+            "l0_eligible_kb_doc_ids": triage["l0_eligible_kb_doc_ids"],
             "agents_planned": triage["agents_planned"],
             "tokens_in": 0,
             "tokens_out": 0,

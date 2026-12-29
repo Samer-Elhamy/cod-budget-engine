@@ -469,3 +469,124 @@ def test_non_finite_raw_summary_not_masked_by_valid_history() -> None:
     assert set(triage["non_finite_kpis"]) == {"profit_week", "roas"}
 
 
+def _write_synthetic_kb_doc(tmp_path: Path, doc_id: str, kind: str, title: str, text: str) -> None:
+    (tmp_path / f"{doc_id}.json").write_text(
+        json.dumps(
+            [
+                {
+                    "doc_id": doc_id,
+                    "kind": kind,
+                    "title": title,
+                    "text": text,
+                    "source_ref": "synthetic://unit-test/kb-l0-routing",
+                    "license": "CC0-1.0",
+                    "status": "approved",
+                    "version": "1.0.0",
+                    "approved_by": "synthetic-test-reviewer",
+                    "approved_at": "2026-01-01T00:00:00Z",
+                }
+            ],
+            ensure_ascii=False,
+        ),
+        encoding="utf-8",
+    )
+
+
+@pytest.mark.parametrize("kind", ["glossary", "guideline"])
+def test_glossary_and_guideline_do_not_downgrade_l1_to_l0(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    assert taxonomy.L0_ELIGIBLE_KB_KINDS == frozenset({"playbook", "checklist"})
+    doc_id = f"syn_{kind}_roas"
+    _write_synthetic_kb_doc(tmp_path, doc_id, kind, "تعريف العائد الإعلاني ROAS", "مرجع عام لمفهوم ROAS.")
+    monkeypatch.setenv("COD_KB_ENABLED", "1")
+    monkeypatch.setenv("COD_KB_PLAYBOOKS_DIR", str(tmp_path))
+    reload_index()
+
+    reset_gateway()
+    state = {"summary": {"profit_week": 1000, "profit_prev": 1000, "roas": 1.0, "reject_rate": 0.1}}
+    diag_resp = _llm_result(
+        {"causes_ranked": [{"cause_id": "creative_fatigue", "prob": 0.6, "evidence_ar": "ضعف"}], "recommendation_ar": "مراجعة"},
+        f"kb-non-l0-{kind}",
+    )
+    with patch("gateway.client.Gateway.complete", return_value=diag_resp) as mock_llm:
+        out = ask_team("تعريف العائد الإعلاني ROAS", state, auto_escalate=True, tenant_id="t1")
+
+    assert mock_llm.call_count == 1
+    triage_trace = out["agent_trace"][0]
+    assert triage_trace["escalation_level"] == "L1"
+    assert triage_trace["kb_doc_ids"] == [doc_id]
+    assert triage_trace["kb_kinds"] == [kind]
+    assert triage_trace["l0_eligible_kb_doc_ids"] == []
+    assert "kb_match" in triage_trace["triage_reasons"]
+    assert "kb_l0_eligible" not in triage_trace["triage_reasons"]
+
+
+@pytest.mark.parametrize("kind", ["checklist", "playbook"])
+def test_checklist_and_playbook_remain_l0_eligible(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    doc_id = f"syn_{kind}_roas"
+    _write_synthetic_kb_doc(tmp_path, doc_id, kind, "فحص العائد الإعلاني ROAS", "إجراء معتمد لفحص ROAS.")
+    monkeypatch.setenv("COD_KB_ENABLED", "1")
+    monkeypatch.setenv("COD_KB_PLAYBOOKS_DIR", str(tmp_path))
+    reload_index()
+
+    reset_gateway()
+    state = {"summary": {"profit_week": 1000, "profit_prev": 1000, "roas": 1.0, "reject_rate": 0.1}}
+    with patch("gateway.client.Gateway.complete") as mock_llm:
+        out = ask_team("فحص العائد الإعلاني ROAS", state, auto_escalate=True, tenant_id="t1")
+
+    mock_llm.assert_not_called()
+    triage_trace = out["agent_trace"][0]
+    assert triage_trace["escalation_level"] == "L0"
+    assert triage_trace["kb_doc_ids"] == [doc_id]
+    assert triage_trace["kb_kinds"] == [kind]
+    assert triage_trace["l0_eligible_kb_doc_ids"] == [doc_id]
+    assert "kb_l0_eligible" in triage_trace["triage_reasons"]
+
+
+@pytest.mark.parametrize("kind", ["glossary", "guideline", "checklist", "playbook"])
+def test_kb_kinds_never_downgrade_l2_or_l3(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    doc_id = f"syn_sev_{kind}"
+    _write_synthetic_kb_doc(tmp_path, doc_id, kind, "فحص العائد الإعلاني ROAS", "مرجع ROAS.")
+    monkeypatch.setenv("COD_KB_ENABLED", "1")
+    monkeypatch.setenv("COD_KB_PLAYBOOKS_DIR", str(tmp_path))
+    reload_index()
+
+    match = taxonomy.match_predefined_case("فحص العائد الإعلاني ROAS", {"summary": {"spend": 50000, "roas": 0.0}})
+    assert match["kb_hits"] == 1
+    triage_l2 = taxonomy.classify_escalation(
+        "فحص العائد الإعلاني ROAS", {"summary": {"spend": 50000, "roas": 0.0}}, match
+    )
+    assert triage_l2["level"] == "L2"
+
+    triage_l3 = taxonomy.classify_escalation(
+        "فحص العائد الإعلاني ROAS",
+        {"summary": {"profit_week": 1000, "profit_prev": 1000, "roas": 1.0}},
+        match,
+        decision={"validator": {"passed": False, "violations": [{"code": "CASH_FLOOR"}]}},
+    )
+    assert triage_l3["level"] == "L3"
+
+
+def test_kb_flag_off_leaves_single_signal_at_l1(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    _write_synthetic_kb_doc(tmp_path, "syn_off_pb", "playbook", "فحص ROAS", "إجراء فحص ROAS.")
+    monkeypatch.setenv("COD_KB_PLAYBOOKS_DIR", str(tmp_path))
+    monkeypatch.setenv("COD_KB_ENABLED", "0")
+    reload_index()
+
+    state = {"summary": {"profit_week": 1000, "profit_prev": 1000, "roas": 1.0, "reject_rate": 0.1}}
+    match = taxonomy.match_predefined_case("فحص ROAS", state)
+    assert match["kb_hits"] == 0
+    assert match["kb_kinds"] == []
+    assert match["l0_eligible_kb_doc_ids"] == []
+    triage = taxonomy.classify_escalation("فحص ROAS", state, match)
+    assert triage["level"] == "L1"
+
+
+
