@@ -18,7 +18,7 @@ app = FastAPI(title=settings.PROJECT_NAME, openapi_url=f"{settings.API_V1_STR}/o
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[settings.FRONTEND_HOST, "http://localhost:3000"],
+    allow_origins=settings.allowed_origins,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -29,6 +29,7 @@ app.include_router(api_router, prefix=settings.API_V1_STR)
 exp_dir = Path(settings.EXPERIMENTS_DIR) / "results" / "plots"
 if exp_dir.is_dir():
     app.mount("/static/experiments", StaticFiles(directory=exp_dir), name="experiments-plots")
+
 
 @app.exception_handler(StarletteHTTPException)
 async def bilingual_http_exception_handler(
