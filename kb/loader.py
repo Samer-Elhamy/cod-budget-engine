@@ -4,11 +4,74 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from pathlib import Path
 from typing import Any
 
 from kb.models import KbDocument
 from privacy.scrub import scrub_text
+
+_URL_PATH_RE = re.compile(r"https?://[^\s?#)]+", re.IGNORECASE)
+_URL_PATH_NAT_ID_RE = re.compile(
+    r"(?<!\d)[23]\d{2}(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])\d{7}(?!\d)"
+)
+_URL_PATH_PHONE_RE = re.compile(r"(?<!\d)01[0125]\d{8}(?!\d)")
+_URL_PATH_EMAIL_RE = re.compile(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}")
+
+
+def _reject_surviving_url_path_pii(source_ref: str, *, doc_id: str, origin_file: Path) -> None:
+    """Reject a KB document if PII still survives inside a ``source_ref`` URL path."""
+    for url_match in _URL_PATH_RE.finditer(source_ref):
+        url_path = url_match.group(0)
+        if _URL_PATH_EMAIL_RE.search(url_path):
+            raise ValueError(
+                f"KB document '{doc_id}' source_ref URL path contains unredacted email in {origin_file}"
+            )
+        if _URL_PATH_PHONE_RE.search(url_path):
+            raise ValueError(
+                f"KB document '{doc_id}' source_ref URL path contains unredacted phone number in {origin_file}"
+            )
+        if _URL_PATH_NAT_ID_RE.search(url_path):
+            raise ValueError(
+                f"KB document '{doc_id}' source_ref URL path contains unredacted national ID in {origin_file}"
+            )
+
+
+_SAFE_SOURCE_REF_RE = re.compile(
+    r"https?://doi\.org/10\.\d{4,9}/[^\s,;?#)]+"
+    r"|doi:\s*10\.\d{4,9}/[^\s,;?#)]+"
+    r"|\bisbn[:\s-]*[0-9][0-9Xx-]{9,16}\b"
+    r"|https?://[^\s?#)]+",
+    re.IGNORECASE,
+)
+
+
+def scrub_source_ref(value: str) -> str:
+    """Scrub PII from ``source_ref`` while preserving structured URL paths, DOIs, and ISBNs.
+
+    URL query strings and any surrounding prose are still scrubbed so embedded
+    emails, phone numbers, and standalone national IDs are redacted.
+    """
+    if not value:
+        return ""
+    placeholders: dict[str, str] = {}
+
+    def _protect(match: re.Match[str]) -> str:
+        token = match.group(0)
+        # Never shield an embedded email address or bare Egyptian mobile number inside a ref.
+        if "@" in token:
+            return scrub_text(token)
+        if re.fullmatch(r"https?://[^\s]*\b01[0125]\d{8}\b[^\s]*", token):
+            return scrub_text(token)
+        key = f"__KB_REF_{len(placeholders)}__"
+        placeholders[key] = token
+        return key
+
+    protected = _SAFE_SOURCE_REF_RE.sub(_protect, value)
+    scrubbed = scrub_text(protected)
+    for key, original in placeholders.items():
+        scrubbed = scrubbed.replace(key, original)
+    return scrubbed
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_PLAYBOOKS_DIR = REPO_ROOT / "kb" / "playbooks"
@@ -54,11 +117,16 @@ def _parse_entry(raw: dict[str, Any], origin_file: Path) -> KbDocument:
 
     title = scrub_text(str(raw.get("title") or "").strip())
     text = scrub_text(str(raw.get("text") or "").strip())
-    source_ref = str(raw.get("source_ref") or "").strip()
+    source_ref = scrub_source_ref(str(raw.get("source_ref") or "").strip())
+    _reject_surviving_url_path_pii(source_ref, doc_id=doc_id, origin_file=origin_file)
     license_id = str(raw.get("license") or "").strip()
     language = str(raw.get("language") or "ar").strip()
     tags_raw = raw.get("tags") or ()
-    tags = tuple(str(t).strip() for t in tags_raw if str(t).strip()) if isinstance(tags_raw, (list, tuple)) else ()
+    tags = (
+        tuple(scrub_text(str(t).strip()) for t in tags_raw if str(t).strip())
+        if isinstance(tags_raw, (list, tuple))
+        else ()
+    )
     meta_raw = raw.get("metadata") if isinstance(raw.get("metadata"), dict) else {}
     metadata = _scrub_value(dict(meta_raw))
     metadata.setdefault("origin_file", origin_file.name)

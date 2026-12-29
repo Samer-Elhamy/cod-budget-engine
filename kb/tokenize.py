@@ -26,6 +26,8 @@ _AR_LETTER_TRANS = str.maketrans(
         "\u0629": "\u0647",  # ة -> ه
         "\u0624": "\u0648",  # ؤ -> و
         "\u0626": "\u064a",  # ئ -> ي
+        "\u06cc": "\u064a",  # Persian ی -> ي
+        "\u06a9": "\u0643",  # Persian ک -> ك
     }
 )
 

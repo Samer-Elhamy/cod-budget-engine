@@ -6,7 +6,7 @@ import math
 from dataclasses import dataclass, replace
 
 from agents import guard
-from kb.loader import load_default_documents
+from kb.loader import load_default_documents, scrub_source_ref
 from kb.models import KbDocument, SearchHit
 from kb.tokenize import tokenize
 from privacy.scrub import scrub_text
@@ -23,13 +23,26 @@ class KbIndex:
     doc_title_tokens: list[set[str]]
 
 
+def _scrub_value(value: object) -> object:
+    if isinstance(value, str):
+        return scrub_text(value)
+    if isinstance(value, list):
+        return [_scrub_value(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _scrub_value(v) for k, v in value.items()}
+    return value
+
+
 def _sanitize_document(doc: KbDocument) -> KbDocument:
-    """Validate and PII-scrub a document before indexing."""
+    """Validate and PII-scrub all text fields of a document before indexing."""
     doc.validate()
     return replace(
         doc,
         title=scrub_text(doc.title),
         text=scrub_text(doc.text),
+        source_ref=scrub_source_ref(doc.source_ref),
+        tags=tuple(scrub_text(t) for t in doc.tags),
+        metadata=_scrub_value(dict(doc.metadata)) if doc.metadata else {},
     )
 
 
@@ -93,6 +106,13 @@ def _inspect_hit_for_injection(doc: KbDocument) -> list[str]:
             flags.append(f"kb:{doc.doc_id}:{field_name}:guard_blocked")
         _, san_flags = guard.sanitize_untrusted_data(value, path=f"kb:{doc.doc_id}.{field_name}")
         flags.extend(san_flags)
+    if doc.tags:
+        for idx, tag in enumerate(doc.tags):
+            res = guard.check(tag)
+            if not res.get("safe", False):
+                flags.append(f"kb:{doc.doc_id}:tags[{idx}]:guard_blocked")
+            _, tag_flags = guard.sanitize_untrusted_data(tag, path=f"kb:{doc.doc_id}.tags[{idx}]")
+            flags.extend(tag_flags)
     if doc.metadata:
         _, meta_flags = guard.sanitize_untrusted_data(doc.metadata, path=f"kb:{doc.doc_id}.metadata")
         flags.extend(meta_flags)
@@ -105,6 +125,9 @@ def _scrub_doc_for_retrieval(doc: KbDocument) -> KbDocument:
         doc,
         title=scrub_text(doc.title),
         text=scrub_text(doc.text),
+        source_ref=scrub_source_ref(doc.source_ref),
+        tags=tuple(scrub_text(t) for t in doc.tags),
+        metadata=_scrub_value(dict(doc.metadata)) if doc.metadata else {},
     )
 
 
