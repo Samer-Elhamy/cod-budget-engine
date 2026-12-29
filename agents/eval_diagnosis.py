@@ -5,8 +5,10 @@ Rules enforced by design:
 - Snapshot weeks are pre-committed in ``LOCKED_SNAPSHOT_WEEKS`` before running.
 - Evaluates D0, S, and S+ (plus optional ``auto_escalate`` L0-L3 triage) on
   identical CRN snapshots and seeds.
-- Reports D0 diagnostic accuracy separately (both strict exact-ID and documented
-  symptom-proxy mapping); keeps ``agents/d0.py`` rules unmodified.
+- D0's contract is symptom detection (``diagnosis_level="symptom"``). Simulator
+  labels are root causes. ``build_report()`` and ``contract_evaluation`` mark
+  root-cause and symptom accuracy as ``NOT_EVALUABLE`` (never reporting the
+  taxonomy mismatch as a misleading numeric zero).
 - Supports ``execution_mode`` in ``{"mock", "replay", "real"}`` with fail-closed
   semantics:
   - ``mock``: offline ``fake/text-gen``; marks S/S+ accuracy as
@@ -1128,6 +1130,7 @@ def main(argv: list[str] | None = None) -> int:
                 "total_duration_s": report["total_duration_s"],
                 "avg_latency_ms": report["avg_latency_ms"],
                 "budget_summary": report["budget_summary"],
+                "d0_contract": build_report()["evaluation"],
                 "metrics_by_mode": report["metrics_by_mode"],
             },
             ensure_ascii=False,
@@ -1135,6 +1138,40 @@ def main(argv: list[str] | None = None) -> int:
         )
     )
     return 0
+
+
+def build_report(known_causes_path: Path = KNOWN_CAUSES_PATH) -> dict[str, Any]:
+    """Build the supervisor-approved D0 symptom-contract evaluation report.
+
+    Never opens sealed cause data and never conflates D0 symptom labels with
+    simulator root-cause IDs.
+    """
+    from agents.d0 import D0_LABEL_LEVEL, diagnose
+
+    known = load_known_causes(known_causes_path)
+    return {
+        "known_root_cause_ids": [cause["id"] for cause in known],
+        "d0_diagnosis_level": D0_LABEL_LEVEL,
+        "d0_symptom_ids": list(D0_DIAGNOSIS_LABELS),
+        "evaluation": {
+            "root_cause_accuracy": {
+                "status": "NOT_EVALUABLE",
+                "value": None,
+                "reason": (
+                    "D0 predicts observable symptoms, while simulator ground truth "
+                    "contains root causes. No independently validated symptom labels "
+                    "are currently available for a like-for-like score."
+                ),
+            },
+            "symptom_accuracy": {
+                "status": "NOT_EVALUABLE",
+                "value": None,
+                "reason": "Independent symptom-level ground-truth annotations are not available.",
+            },
+        },
+        "sealed_data_access": "NOT_ACCESSED",
+        "empty_state_smoke": diagnose("diagnosis evaluation smoke test", {}),
+    }
 
 
 if __name__ == "__main__":

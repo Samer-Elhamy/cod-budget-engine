@@ -46,7 +46,18 @@ def _run_linear_team(
 ) -> tuple[dict[str, Any], list[dict[str, Any]], dict[str, int], float, str | None, list[str]]:
     halting = TeamHalting(min_consensus=halting_min_consensus) if halting_min_consensus is not None else TeamHalting()
     trace: list[dict[str, Any]] = []
-    tool_results: list[dict[str, Any]] = [metrics_summary(state)]
+    tool_results: list[dict[str, Any]] = [
+        metrics_summary(state),
+        {
+            "response_language_policy": (
+                "Return all user-facing explanations in BOTH Arabic and English. "
+                "For each cause provide evidence_ar and evidence_en. "
+                "At the top level provide recommendation_ar and recommendation_en. "
+                "Keep cause_id and numeric values identical across both languages. "
+                "Do not invent metrics or claims during translation."
+            )
+        },
+    ]
     try:
         plan = or_tools.plan_week(state, constraints)
         validation = plan.get("validator", {}) if isinstance(plan, dict) else {}
@@ -75,7 +86,12 @@ def _run_linear_team(
         tool_results.append({"plan_week_error": str(e)})
 
     pipe = pipe_override if pipe_override is not None else pipeline_for_mode(route_mode(mode))
-    merged: dict[str, Any] = {"causes_ranked": [], "recommendation_ar": ""}
+    merged: dict[str, Any] = {
+        "causes_ranked": [],
+        "recommendation_ar": "",
+        "recommendation_en": "",
+        "diagnosis_level": "root_cause",
+    }
     replay_id: str | None = None
     security_rejected = False
     rejected_cause_ids: list[str] = []
@@ -121,8 +137,22 @@ def _run_linear_team(
             halting.confidence = max(halting.confidence, 0.8)
             continue
 
+        if out.get("diagnosis_level") in ("symptom", "root_cause"):
+            merged["diagnosis_level"] = out["diagnosis_level"]
         if "causes_ranked" in out:
+            raw_by_id = {
+                str(item.get("cause_id") or "").strip(): item
+                for item in (out["causes_ranked"] if isinstance(out["causes_ranked"], list) else [])
+                if isinstance(item, dict)
+            }
             valid_causes, rejected_ids = taxonomy.enforce_fixed_taxonomy(out["causes_ranked"])
+            for cause in valid_causes:
+                raw_item = raw_by_id.get(cause["cause_id"], {})
+                en_text = str(raw_item.get("evidence_en") or "").strip()
+                cause["evidence_en"] = en_text or d0.CAUSE_EVIDENCE_EN.get(
+                    cause["cause_id"],
+                    d0.CAUSE_EVIDENCE_EN["unknown"],
+                )
             if rejected_ids:
                 tr["rejected_cause_ids"] = rejected_ids
                 rejected_cause_ids.extend(rejected_ids)
@@ -130,9 +160,13 @@ def _run_linear_team(
                 merged["causes_ranked"] = valid_causes
             elif rejected_ids and not merged.get("causes_ranked"):
                 # Explicitly mark unapproved LLM causes as unknown only when no valid cause exists yet.
-                merged["causes_ranked"] = [taxonomy.unknown_diagnosis_entry()]
+                unk = taxonomy.unknown_diagnosis_entry()
+                unk["evidence_en"] = d0.CAUSE_EVIDENCE_EN["unknown"]
+                merged["causes_ranked"] = [unk]
         if out.get("recommendation_ar"):
             merged["recommendation_ar"] = out["recommendation_ar"]
+        if out.get("recommendation_en"):
+            merged["recommendation_en"] = out["recommendation_en"]
 
         # Update consensus after each agent so TeamHalting can stop early when justified.
         if merged.get("causes_ranked"):
@@ -145,7 +179,12 @@ def _run_linear_team(
         tr["halting_confidence"] = round(halting.confidence, 4)
 
     if security_rejected:
-        merged = {"causes_ranked": [], "recommendation_ar": ""}
+        merged = {
+            "causes_ranked": [],
+            "recommendation_ar": "",
+            "recommendation_en": "",
+            "diagnosis_level": "root_cause",
+        }
 
     tokens = {"in": 0, "out": 0, "cached": 0}
     cost = 0.0
@@ -179,6 +218,7 @@ def run_team(
             "question": question,
             "causes_ranked": [],
             "recommendation_ar": "تم حظر الرسالة لأسباب أمنية.",
+            "recommendation_en": "The message was blocked by the safety checks.",
             "numbers_from_code": metrics_summary(state),
             "agent_trace": [],
             "tokens": {"in": 0, "out": 0, "cached": 0},
@@ -210,11 +250,16 @@ def run_team(
             "cost_usd": 0.0,
         }
         if level == "L0":
+            unk = taxonomy.unknown_diagnosis_entry()
+            unk["evidence_en"] = d0.CAUSE_EVIDENCE_EN["unknown"]
+            unk["label_level"] = d0.D0_LABEL_LEVEL
             return {
                 "question": question,
-                "causes_ranked": [taxonomy.unknown_diagnosis_entry()],
+                "causes_ranked": [unk],
+                "diagnosis_level": d0.D0_LABEL_LEVEL,
                 "recommendation_ar": match["recommendation_ar"]
                 or "لا توجد إشارة شديدة تستدعي تشغيل الوكلاء؛ راجع بيانات المتجر.",
+                "recommendation_en": d0.CAUSE_EVIDENCE_EN["unknown"],
                 "numbers_from_code": match["numbers_from_code"],
                 "agent_trace": [triage_entry],
                 "tokens": {"in": 0, "out": 0, "cached": 0},
@@ -237,16 +282,28 @@ def run_team(
         if rejected_ids:
             triage_entry["rejected_cause_ids"] = rejected_ids
         if not merged.get("causes_ranked"):
-            merged["causes_ranked"] = [taxonomy.unknown_diagnosis_entry()]
+            unk = taxonomy.unknown_diagnosis_entry()
+            unk["evidence_en"] = d0.CAUSE_EVIDENCE_EN["unknown"]
+            merged["causes_ranked"] = [unk]
             if not merged.get("recommendation_ar"):
                 merged["recommendation_ar"] = match["recommendation_ar"] or "لم يُحدد سبب جذري معتمد؛ راجع البيانات."
+            if not merged.get("recommendation_en"):
+                merged["recommendation_en"] = "No approved root cause was identified. Review the source data."
+        for cause in merged["causes_ranked"]:
+            if isinstance(cause, dict) and not cause.get("evidence_en"):
+                cause["evidence_en"] = d0.CAUSE_EVIDENCE_EN.get(
+                    str(cause.get("cause_id") or "unknown"),
+                    d0.CAUSE_EVIDENCE_EN["unknown"],
+                )
         for tr in trace:
             if tr.get("number_flags"):
                 merged["_number_flags"] = tr["number_flags"]
         return {
             "question": question,
             "causes_ranked": merged["causes_ranked"],
+            "diagnosis_level": merged.get("diagnosis_level", "root_cause"),
             "recommendation_ar": merged.get("recommendation_ar", ""),
+            "recommendation_en": merged.get("recommendation_en", ""),
             "numbers_from_code": numbers,
             "agent_trace": [triage_entry, *trace],
             "tokens": tokens,
@@ -301,12 +358,16 @@ def run_team(
         d = d0.diagnose(question, state)
         merged["causes_ranked"] = d["causes_ranked"]
         merged["recommendation_ar"] = d["recommendation_ar"]
+        merged["recommendation_en"] = d["recommendation_en"]
+        merged["diagnosis_level"] = d["diagnosis_level"]
         numbers = d.get("numbers_from_code", numbers)
 
     return {
         "question": question,
         "causes_ranked": merged.get("causes_ranked", []),
+        "diagnosis_level": merged.get("diagnosis_level", "root_cause"),
         "recommendation_ar": merged.get("recommendation_ar", ""),
+        "recommendation_en": merged.get("recommendation_en", ""),
         "numbers_from_code": numbers,
         "agent_trace": trace,
         "tokens": tokens,

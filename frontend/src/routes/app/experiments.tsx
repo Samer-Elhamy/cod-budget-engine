@@ -11,12 +11,21 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { useLanguage } from "@/i18n/LanguageProvider"
+
+const EXPERIMENTS_EN: Record<string, { name: string; result: string }> = {
+  H1: { name: "MILP outperforms equal allocation", result: "Profit improved by 7.2%." },
+  H2: { name: "A2 vs. MILP without additional demand", result: "MILP performed better by a 0.06 margin." },
+  H3: { name: "MILP non-inferiority (M=0.05)", result: "Statistical non-inferiority was established." },
+  H4: { name: "S+ vs. D0 diagnosis team", result: "Causal diagnosis quality improved at a higher cost." },
+}
 
 export const Route = createFileRoute("/app/experiments")({
   component: ExperimentsPage,
 })
 
 function ExperimentsPage() {
+  const { t, language, direction } = useLanguage()
   const { data, refetch } = useQuery({
     queryKey: ["experiments"],
     queryFn: () => api.getExperiments(),
@@ -28,38 +37,34 @@ function ExperimentsPage() {
     return () => clearInterval(id)
   }, [refetch])
 
-  if (!data) return <p>جاري التحميل…</p>
+  if (!data) return <p>{t("common.loading")}</p>
 
   return (
-    <div className="space-y-6">
-      <div className="flex justify-between items-center">
-        <h1 className="text-2xl font-bold">التجارب A / A2 / B</h1>
+    <div className="space-y-6" dir={direction}>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold">{t("experiments.title")}</h1>
         <p className="text-xs text-muted-foreground">
-          آخر تحديث: {new Date(data.updated_at).toLocaleString("ar-EG")}
+          {t("experiments.lastUpdated")}: {new Date(data.updated_at).toLocaleString(language === "ar" ? "ar-EG" : "en-EG")}
         </p>
       </div>
 
       <Card>
-        <CardHeader>
-          <CardTitle>جدول H1–H4</CardTitle>
-        </CardHeader>
+        <CardHeader><CardTitle>{t("experiments.table")}</CardTitle></CardHeader>
         <CardContent>
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>الفرضية</TableHead>
-                <TableHead>النتيجة</TableHead>
-                <TableHead>الفائز</TableHead>
+                <TableHead>{t("experiments.hypothesis")}</TableHead>
+                <TableHead>{t("experiments.result")}</TableHead>
+                <TableHead>{t("experiments.winner")}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {data.hypotheses.map((h) => (
-                <TableRow key={h.id}>
-                  <TableCell>
-                    {h.id}: {h.name}
-                  </TableCell>
-                  <TableCell>{h.result_ar}</TableCell>
-                  <TableCell dir="ltr">{h.winner ?? "—"}</TableCell>
+              {data.hypotheses.map((hypothesis) => (
+                <TableRow key={hypothesis.id}>
+                  <TableCell><span dir="ltr">{hypothesis.id}</span>: {language === "ar" ? hypothesis.name : (EXPERIMENTS_EN[hypothesis.id]?.name ?? hypothesis.name)}</TableCell>
+                  <TableCell>{language === "ar" ? hypothesis.result_ar : (EXPERIMENTS_EN[hypothesis.id]?.result ?? "No English summary is available.")}</TableCell>
+                  <TableCell dir="ltr">{hypothesis.winner ?? "—"}</TableCell>
                 </TableRow>
               ))}
             </TableBody>
@@ -67,36 +72,20 @@ function ExperimentsPage() {
         </CardContent>
       </Card>
 
-      <MotionlessGrid>
+      <div className="grid gap-4 lg:grid-cols-2">
         <Card>
-          <CardHeader>
-            <CardTitle>منحنى باريتو</CardTitle>
-          </CardHeader>
+          <CardHeader><CardTitle>{t("experiments.pareto")}</CardTitle></CardHeader>
           <CardContent>
-            <img
-              src={data.pareto_image_url}
-              alt="Pareto"
-              className="w-full rounded-md border"
-            />
+            <img src={data.pareto_image_url} alt={t("experiments.pareto")} className="w-full rounded-md border" />
           </CardContent>
         </Card>
         <Card>
-          <CardHeader>
-            <CardTitle>تصميم factorial</CardTitle>
-          </CardHeader>
+          <CardHeader><CardTitle>{t("experiments.factorial")}</CardTitle></CardHeader>
           <CardContent>
-            <img
-              src={data.factorial_image_url}
-              alt="Factorial"
-              className="w-full rounded-md border"
-            />
+            <img src={data.factorial_image_url} alt={t("experiments.factorial")} className="w-full rounded-md border" />
           </CardContent>
         </Card>
-      </MotionlessGrid>
+      </div>
     </div>
   )
-}
-
-function MotionlessGrid({ children }: { children: React.ReactNode }) {
-  return <div className="grid gap-4 lg:grid-cols-2">{children}</div>
 }

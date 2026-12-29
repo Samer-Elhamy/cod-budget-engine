@@ -15,25 +15,27 @@ import { Input } from "@/components/ui/input"
 import { LoadingButton } from "@/components/ui/loading-button"
 import { PasswordInput } from "@/components/ui/password-input"
 import useAuth, { isLoggedIn } from "@/hooks/useAuth"
+import { useLanguage } from "@/i18n/LanguageProvider"
 
-const formSchema = z.object({
-  username: z.string().email({ message: "بريد غير صالح" }),
-  password: z.string().min(8, { message: "كلمة المرور 8 أحرف على الأقل" }),
-})
-
-type FormData = z.infer<typeof formSchema>
+type FormData = {
+  username: string
+  password: string
+}
 
 export const Route = createFileRoute("/login")({
   component: Login,
   beforeLoad: async () => {
-    if (isLoggedIn()) {
-      throw redirect({ to: "/app" })
-    }
+    if (isLoggedIn()) throw redirect({ to: "/app" })
   },
 })
 
 function Login() {
+  const { t } = useLanguage()
   const { loginMutation } = useAuth()
+  const formSchema = z.object({
+    username: z.string().email({ message: t("login.invalidEmail") }),
+    password: z.string().min(8, { message: t("login.passwordMin") }),
+  })
   const form = useForm<FormData>({
     resolver: zodResolver(formSchema),
     defaultValues: {
@@ -49,20 +51,18 @@ function Login() {
           onSubmit={form.handleSubmit((data) => loginMutation.mutate(data))}
           className="flex flex-col gap-6"
         >
-          <div className="text-center space-y-2">
-            <h1 className="text-2xl font-bold">دخول الكونسول</h1>
-            <p className="text-sm text-muted-foreground">
-              أدوار: مالك متجر · ميديا باير · تشغيل · أدمن
-            </p>
+          <div className="space-y-2 text-center">
+            <h1 className="text-2xl font-bold">{t("login.title")}</h1>
+            <p className="text-sm text-muted-foreground">{t("login.roles")}</p>
           </div>
           <FormField
             control={form.control}
             name="username"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>البريد</FormLabel>
+                <FormLabel>{t("login.email")}</FormLabel>
                 <FormControl>
-                  <Input data-testid="email-input" type="email" {...field} />
+                  <Input data-testid="email-input" type="email" dir="ltr" {...field} />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -73,7 +73,7 @@ function Login() {
             name="password"
             render={({ field }) => (
               <FormItem>
-                <FormLabel>كلمة المرور</FormLabel>
+                <FormLabel>{t("login.password")}</FormLabel>
                 <FormControl>
                   <PasswordInput data-testid="password-input" {...field} />
                 </FormControl>
@@ -82,12 +82,10 @@ function Login() {
             )}
           />
           <LoadingButton type="submit" loading={loginMutation.isPending}>
-            تسجيل الدخول
+            {t("login.submit")}
           </LoadingButton>
           <p className="text-center text-sm">
-            <Link to="/" className="underline">
-              العودة للصفحة الرئيسية
-            </Link>
+            <Link to="/" className="underline">{t("login.backHome")}</Link>
           </p>
         </form>
       </Form>

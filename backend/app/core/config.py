@@ -15,6 +15,7 @@ class Settings(BaseSettings):
     SECRET_KEY: str = "changethis-dev-only"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60 * 24 * 8
     FRONTEND_HOST: str = "http://localhost:5173"
+    CORS_ORIGINS: str = ""
     ENVIRONMENT: Literal["local", "staging", "production"] = "local"
 
     DATABASE_URL: str = "sqlite:///./app.db"
@@ -42,6 +43,11 @@ class Settings(BaseSettings):
 
     EXPERIMENTS_DIR: str = "experiments"
     UPLOAD_DIR: str = "data/uploads"
+
+    @property
+    def allowed_origins(self) -> list[str]:
+        configured = [origin.strip() for origin in self.CORS_ORIGINS.split(",") if origin.strip()]
+        return list(dict.fromkeys([self.FRONTEND_HOST, "http://localhost:5173", "http://localhost:3000", *configured]))
 
     @property
     def is_sqlite(self) -> bool:
@@ -93,7 +99,7 @@ class Settings(BaseSettings):
                 "DEMO_OPERATOR_PASSWORD": self.DEMO_OPERATOR_PASSWORD,
             }.items():
                 if len(value.strip()) < 16 or any(token in value.lower() for token in placeholders):
-                    raise ValueError(f"{name} must be replaced with a private password in production.")
+                    raise ValueError(f"{name} must be replaced with a private value in production.")
             if self.CELERY_TASK_ALWAYS_EAGER:
                 raise ValueError("CELERY_TASK_ALWAYS_EAGER must be false in production.")
         return self

@@ -626,4 +626,16 @@ def test_latency_metrics_recorded_for_success_and_failure() -> None:
     assert report["budget_summary"]["skipped_runs"] == 0
 
 
+def test_diagnosis_evaluator_loads_known_causes_and_withholds_invalid_scores(capsys) -> None:
+    report = eval_diagnosis.build_report()
+    assert "creative_fatigue" in report["known_root_cause_ids"]
+    assert report["d0_diagnosis_level"] == "symptom"
+    assert report["evaluation"]["root_cause_accuracy"]["status"] == "NOT_EVALUABLE"
+    assert report["evaluation"]["root_cause_accuracy"]["value"] is None
+    assert report["evaluation"]["symptom_accuracy"]["value"] is None
+    assert report["sealed_data_access"] == "NOT_ACCESSED"
 
+    assert eval_diagnosis.main(["--seeds", "42", "--modes", "d0", "--out", "/tmp/cod_eval_contract_smoke.json"]) == 0
+    output = capsys.readouterr().out
+    assert '"status": "NOT_EVALUABLE"' in output
+    assert '"value": null' in output

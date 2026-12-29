@@ -744,6 +744,8 @@ def test_cached_token_accounting_and_diagnosis_contract_validation(monkeypatch: 
         "question": out["question"],
         "causes_ranked": out["causes_ranked"],
         "recommendation_ar": out["recommendation_ar"],
+        "recommendation_en": out["recommendation_en"],
+        "diagnosis_level": out["diagnosis_level"],
         "numbers_from_code": out["numbers_from_code"],
         "agent_trace": out["agent_trace"],
         "tokens": out["tokens"],

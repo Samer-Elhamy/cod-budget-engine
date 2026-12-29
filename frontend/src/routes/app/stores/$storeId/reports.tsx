@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { useLanguage } from "@/i18n/LanguageProvider"
 
 export const Route = createFileRoute("/app/stores/$storeId/reports")({
   component: ReportsPage,
@@ -12,44 +13,29 @@ export const Route = createFileRoute("/app/stores/$storeId/reports")({
 
 function ReportsPage() {
   const { storeId } = Route.useParams()
-  const [month, setMonth] = useState("2025-12")
-  const htmlUrl = api.monthlyReportUrl(storeId, month, "html")
-  const pdfUrl = api.monthlyReportUrl(storeId, month, "pdf")
+  const { t, language, direction } = useLanguage()
+  const [month, setMonth] = useState("2026-12")
+  const htmlUrl = api.monthlyReportUrl(storeId, month, "html", language)
+  const pdfUrl = api.monthlyReportUrl(storeId, month, "pdf", language)
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-bold">التقرير الشهري</h1>
+    <div className="space-y-6" dir={direction}>
+      <h1 className="text-2xl font-bold">{t("reports.title")}</h1>
       <Card>
-        <CardHeader>
-          <CardTitle>اختر الشهر</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4 max-w-sm">
+        <CardHeader><CardTitle>{t("reports.chooseMonth")}</CardTitle></CardHeader>
+        <CardContent className="max-w-sm space-y-4">
           <div className="space-y-2">
-            <Label>الشهر (YYYY-MM)</Label>
-            <Input
-              value={month}
-              onChange={(e) => setMonth(e.target.value)}
-              dir="ltr"
-            />
+            <Label>{t("reports.monthFormat")}</Label>
+            <Input value={month} onChange={(event) => setMonth(event.target.value)} dir="ltr" />
           </div>
-          <MotionlessBtns>
+          <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline">
-              <a href={htmlUrl} target="_blank" rel="noreferrer">
-                عرض HTML
-              </a>
+              <a href={htmlUrl} target="_blank" rel="noreferrer">{t("reports.viewHtml")}</a>
             </Button>
-            <Button asChild>
-              <a href={pdfUrl} download>
-                تنزيل PDF
-              </a>
-            </Button>
-          </MotionlessBtns>
+            <Button asChild><a href={pdfUrl} download>{t("reports.downloadPdf")}</a></Button>
+          </div>
         </CardContent>
       </Card>
     </div>
   )
-}
-
-function MotionlessBtns({ children }: { children: React.ReactNode }) {
-  return <div className="flex gap-2">{children}</div>
 }

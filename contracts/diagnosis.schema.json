@@ -11,7 +11,8 @@
     "agent_trace",
     "tokens",
     "cost_usd",
-    "mode"
+    "mode",
+    "recommendation_en"
   ],
   "additionalProperties": false,
   "properties": {
@@ -20,26 +21,35 @@
       "type": "array",
       "items": { "$ref": "#/$defs/cause_rank" }
     },
+    "diagnosis_level": {
+      "type": "string",
+      "enum": ["symptom", "root_cause"],
+      "description": "Taxonomy level of causes_ranked. D0 emits symptom labels; LLM modes may emit root-cause labels."
+    },
     "recommendation_ar": { "type": "string" },
     "numbers_from_code": { "type": "object" },
-    "agent_trace": {
-      "type": "array",
-      "items": { "type": "object" }
-    },
+    "agent_trace": { "type": "array", "items": { "type": "object" } },
     "tokens": { "$ref": "#/$defs/tokens" },
     "cost_usd": { "type": "number", "minimum": 0 },
     "mode": { "type": "string", "enum": ["d0", "s", "s_plus"] },
-    "replay_id": { "type": "string" }
+    "replay_id": { "type": "string" },
+    "recommendation_en": { "type": "string" }
   },
   "$defs": {
     "cause_rank": {
       "type": "object",
-      "required": ["cause_id", "prob", "evidence_ar"],
+      "required": ["cause_id", "prob", "evidence_ar", "evidence_en"],
       "additionalProperties": false,
       "properties": {
         "cause_id": { "type": "string" },
+        "label_level": {
+          "type": "string",
+          "enum": ["symptom", "root_cause"],
+          "description": "Taxonomy level for this individual label."
+        },
         "prob": { "type": "number", "minimum": 0, "maximum": 1 },
-        "evidence_ar": { "type": "string" }
+        "evidence_ar": { "type": "string" },
+        "evidence_en": { "type": "string" }
       }
     },
     "tokens": {

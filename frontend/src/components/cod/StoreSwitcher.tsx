@@ -8,9 +8,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { useLanguage } from "@/i18n/LanguageProvider"
 import { useStoreContext } from "./StoreContext"
 
 export function StoreSwitcher() {
+  const { t } = useLanguage()
   const { storeId, setStoreId } = useStoreContext()
   const navigate = useNavigate()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
@@ -28,13 +30,13 @@ export function StoreSwitcher() {
 
   return (
     <Select value={storeId} onValueChange={onChange}>
-      <SelectTrigger className="w-[220px]" aria-label="اختيار المتجر">
-        <SelectValue placeholder="المتجر" />
+      <SelectTrigger className="w-[220px]" aria-label={t("common.selectStore")}>
+        <SelectValue placeholder={t("common.store")} />
       </SelectTrigger>
       <SelectContent>
-        {stores.map((s) => (
-          <SelectItem key={s.id} value={s.id}>
-            {s.name}
+        {stores.map((store) => (
+          <SelectItem key={store.id} value={store.id}>
+            {store.name}
           </SelectItem>
         ))}
       </SelectContent>

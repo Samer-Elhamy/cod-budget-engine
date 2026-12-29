@@ -41,6 +41,7 @@ def ask_team(
             "question": result.get("question", question),
             "causes_ranked": result.get("causes_ranked", []),
             "recommendation_ar": result.get("recommendation_ar", ""),
+            "recommendation_en": result.get("recommendation_en", ""),
             "numbers_from_code": result.get("numbers_from_code") or {},
             "agent_trace": result.get("agent_trace", []),
             "tokens": result.get("tokens", {"in": 0, "out": 0, "cached": 0}),
@@ -147,22 +148,97 @@ def translate_constraints(
     return parsed
 
 
+def _merge_approved_customer_constraints(
+    customer_constraints: list[dict] | None,
+) -> dict | None:
+    """Extract binding constraints strictly from records with status == 'approved'."""
+    if not isinstance(customer_constraints, list):
+        return None
+    max_discount: float | None = None
+    no_discount_products: set[str] = set()
+    found = False
+    for record in customer_constraints:
+        if not isinstance(record, dict):
+            continue
+        if record.get("status") != "approved":
+            continue
+        payload = record.get("constraints")
+        if not isinstance(payload, dict):
+            continue
+        found = True
+        raw_max = payload.get("max_discount")
+        if isinstance(raw_max, (int, float)) and not isinstance(raw_max, bool):
+            val = float(raw_max)
+            max_discount = val if max_discount is None else min(max_discount, val)
+        raw_no_disc = payload.get("no_discount_products")
+        if isinstance(raw_no_disc, list):
+            for pid in raw_no_disc:
+                if isinstance(pid, str) and pid.strip():
+                    no_discount_products.add(pid.strip())
+    if not found:
+        return None
+    merged: dict = {}
+    if max_discount is not None:
+        merged["max_discount"] = max_discount
+    if no_discount_products:
+        merged["no_discount_products"] = sorted(no_discount_products)
+    return merged
+
+
 def creative(
     brief: str,
     state: dict,
     tenant_id: str | None = None,
+    selected_discounts: list[dict] | None = None,
+    customer_constraints: list[dict] | None = None,
     *,
     approved_discounts: list[dict] | None = None,
     constraints: dict | None = None,
 ) -> dict:
     g = guard.check(brief)
     if not g["safe"]:
-        return {"angles": [], "offers": [], "trace": [], "cost": 0.0, "blocked": True}
-    tool_results: list[dict] = []
-    if approved_discounts is not None:
-        tool_results.append({"approved_discounts": approved_discounts})
-    if constraints is not None:
-        tool_results.append({"constraints": constraints})
+        return {
+            "angles": [],
+            "offers": [],
+            "angles_ar": [],
+            "angles_en": [],
+            "offers_ar": [],
+            "offers_en": [],
+            "trace": [],
+            "cost": 0.0,
+            "blocked": True,
+        }
+
+    effective_discounts = (
+        approved_discounts if approved_discounts is not None else selected_discounts
+    )
+    effective_constraints = (
+        constraints
+        if constraints is not None
+        else _merge_approved_customer_constraints(customer_constraints)
+    )
+
+    tool_results: list[dict] = [
+        {
+            "source": "persisted_store_context",
+            "selected_discounts": (
+                effective_discounts if effective_discounts is not None else []
+            ),
+            "customer_constraints": customer_constraints or [],
+            "instruction": (
+                "Use only supplied discounts. Treat customer constraints as binding only "
+                "when their status is approved; pending or rejected constraints are context, "
+                "not active restrictions. Do not invent missing values. Empty arrays mean "
+                "there is no confirmed data for that category. Return every angle and offer "
+                "in BOTH Arabic and English using angles_ar, angles_en, offers_ar, and offers_en. "
+                "Keep the meaning and factual claims identical in both languages."
+            ),
+        }
+    ]
+    if effective_discounts is not None:
+        tool_results.append({"approved_discounts": effective_discounts})
+    if effective_constraints is not None:
+        tool_results.append({"constraints": effective_constraints})
     if isinstance(state, dict) and isinstance(state.get("products"), list):
         tool_results.append(
             {
@@ -185,11 +261,37 @@ def creative(
         tenant_id,
         "creative.txt",
     )
+    raw_angles_ar = (
+        out.get("angles_ar")
+        if isinstance(out, dict) and isinstance(out.get("angles_ar"), list)
+        else (out.get("angles") if isinstance(out, dict) and isinstance(out.get("angles"), list) else [])
+    )
+    raw_angles_en = (
+        out.get("angles_en")
+        if isinstance(out, dict) and isinstance(out.get("angles_en"), list)
+        else []
+    )
+    raw_offers_ar = (
+        out.get("offers_ar")
+        if isinstance(out, dict) and isinstance(out.get("offers_ar"), list)
+        else (out.get("offers") if isinstance(out, dict) and isinstance(out.get("offers"), list) else [])
+    )
+    raw_offers_en = (
+        out.get("offers_en")
+        if isinstance(out, dict) and isinstance(out.get("offers_en"), list)
+        else []
+    )
+    has_offers_field = isinstance(out, dict) and ("offers" in out or "offers_ar" in out)
+    validation_input = (
+        {"angles": raw_angles_ar, "offers": raw_offers_ar}
+        if has_offers_field
+        else (out if not isinstance(out, dict) else {k: v for k, v in out.items() if k != "offers_ar"})
+    )
     validation = creative_checks.validate_creative_output(
-        out,
+        validation_input,
         state,
-        approved_discounts=approved_discounts,
-        constraints=constraints,
+        approved_discounts=effective_discounts,
+        constraints=effective_constraints,
     )
     offer_validation = {
         "passed": validation["passed"],
@@ -199,15 +301,41 @@ def creative(
         "approved_discounts_available": validation["approved_discounts_available"],
         "discounts_selected": validation["discounts_selected"],
     }
-    raw_angles = out.get("angles") if isinstance(out, dict) and isinstance(out.get("angles"), list) else []
+    valid_offers_ar = validation["valid_offers"]
+    valid_offers_en: list = []
+    if valid_offers_ar and raw_offers_en:
+        if len(raw_offers_en) == len(raw_offers_ar):
+            rejected_indices = {
+                v["index"]
+                for v in validation["violations"]
+                if isinstance(v.get("index"), int)
+            }
+            valid_offers_en = [
+                item for idx, item in enumerate(raw_offers_en) if idx not in rejected_indices
+            ]
+        else:
+            en_check = creative_checks.validate_creative_offers(
+                raw_offers_en,
+                state,
+                approved_discounts=effective_discounts,
+                constraints=effective_constraints,
+            )
+            valid_offers_en = en_check["valid_offers"]
+
     out_check = guard.check_agent_output(out)
     findings = list(out_check["findings"])
-    non_str_angles = [a for a in raw_angles if not isinstance(a, str)]
-    if non_str_angles:
-        nested_check = guard.check_agent_output(
-            {"angles": [json.dumps(a, ensure_ascii=False) for a in non_str_angles]}
-        )
-        findings.extend(nested_check["findings"])
+    for key_label, items in (
+        ("angles", raw_angles_ar),
+        ("angles", raw_angles_en),
+        ("offers", raw_offers_ar),
+        ("offers", raw_offers_en),
+    ):
+        non_str = [a for a in items if not isinstance(a, str)]
+        if non_str:
+            nested_check = guard.check_agent_output(
+                {key_label: [json.dumps(a, ensure_ascii=False) for a in non_str]}
+            )
+            findings.extend(nested_check["findings"])
     if findings:
         trace["output_injection_flags"] = findings
         trace["security_rejected"] = True
@@ -218,13 +346,15 @@ def creative(
                 "message_ar": "تم حجب مخرجات الكريتيف لأسباب أمنية.",
             }
         )
-        offer_validation["rejected_offers"] = (
-            list(out.get("offers")) if isinstance(out, dict) and isinstance(out.get("offers"), list) else offer_validation["rejected_offers"]
-        )
+        offer_validation["rejected_offers"] = list(raw_offers_ar) if raw_offers_ar else offer_validation["rejected_offers"]
         trace["offer_validation"] = offer_validation
         return {
             "angles": [],
             "offers": [],
+            "angles_ar": [],
+            "angles_en": [],
+            "offers_ar": [],
+            "offers_en": [],
             "trace": [trace],
             "cost": float(trace.get("cost_usd", 0.0)),
             "blocked": True,
@@ -232,8 +362,12 @@ def creative(
         }
     trace["offer_validation"] = offer_validation
     return {
-        "angles": raw_angles,
-        "offers": validation["valid_offers"],
+        "angles": raw_angles_ar,
+        "offers": valid_offers_ar,
+        "angles_ar": raw_angles_ar,
+        "angles_en": raw_angles_en,
+        "offers_ar": valid_offers_ar,
+        "offers_en": valid_offers_en,
         "trace": [trace],
         "cost": float(trace.get("cost_usd", 0.0)),
         "blocked": False,

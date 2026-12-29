@@ -26,9 +26,16 @@ from backend.app.models import (
     RecommendationStatus,
     StoreDataSnapshot,
     StoreStateCache,
+    WeeklyPlan,
     UserRole,
 )
 from backend.app.services import access, dashboard, ingest, plans, reports
+from backend.app.services.localization import (
+    localize_changelog,
+    localize_plan,
+    localize_recommendation_payload,
+    upload_error_english,
+)
 from backend.app.services import export_ads as ads_export_service
 from backend.app.services.state_builder import build_store_state
 from backend.app.tasks import sync_connector_task
@@ -103,6 +110,46 @@ class AskBody(BaseModel):
     kind: Literal["diagnosis", "creative"] = "diagnosis"
 
 
+def _creative_context(session: SessionDep, store: Any) -> dict[str, Any]:
+    """Return persisted plan discounts and customer constraints with their approval states."""
+    plan = session.exec(
+        select(WeeklyPlan)
+        .where(
+            WeeklyPlan.tenant_id == store.tenant_id,
+            WeeklyPlan.store_id == store.id,
+        )
+        .order_by(WeeklyPlan.created_at.desc())
+    ).first()
+    decision = (plan.decision or {}) if plan else {}
+    selected_discounts = [
+        dict(item) for item in (decision.get("discounts") or [])
+        if isinstance(item, dict) and item.get("product_id") is not None
+    ]
+
+    customer_messages = session.exec(
+        select(ClientMessage)
+        .where(
+            ClientMessage.tenant_id == store.tenant_id,
+            ClientMessage.store_id == store.id,
+        )
+        .order_by(ClientMessage.created_at.desc())
+    ).all()
+    customer_constraints = [
+        {
+            "message_id": str(message.id),
+            "status": message.status,
+            "constraints": dict(message.constraints or {}),
+        }
+        for message in customer_messages
+        if isinstance(message.constraints, dict) and message.constraints
+    ]
+    return {
+        "selected_discounts": selected_discounts,
+        "customer_constraints": customer_constraints,
+        "plan_week_start": plan.week_start if plan else None,
+    }
+
+
 class RecNote(BaseModel):
     note: str | None = None
 
@@ -166,8 +213,10 @@ async def upload_file(
             content=content,
             user_id=user.id,
         )
+        localized_errors = [upload_error_english(error) for error in result.get("errors") or []]
         return {
             **result,
+            "errors": localized_errors,
             "rows": int(result.get("row_count") or 0),
             "row_count": int(result.get("row_count") or 0),
         }
@@ -276,7 +325,7 @@ def get_plan(
     result = plans.get_plan(session, store, week)
     if not result.get("plan"):
         raise HTTPException(status_code=404, detail="لا توجد خطة محفوظة لهذا الأسبوع.")
-    return {**result["plan"], "plan_id": result.get("plan_id"), "created_at": result.get("created_at")}
+    return {**localize_plan(result["plan"]), "plan_id": result.get("plan_id"), "created_at": result.get("created_at")}
 
 
 @router.post("/{store_id}/plan/generate")
@@ -288,7 +337,7 @@ def generate_plan(
 ) -> dict[str, Any]:
     store = access.user_can_access_store(session, user, store_id, allowed_roles=PLANNER_ROLES)
     result = plans.generate_plan(session, store, week=week, user_id=user.id)
-    return {**result["plan"], "plan_id": result["plan_id"]}
+    return {**localize_plan(result["plan"]), "plan_id": result["plan_id"]}
 
 
 @router.get("/{store_id}/recommendations")
@@ -315,6 +364,7 @@ def list_recommendations(
             "kind": "budget_allocation",
             "title_ar": f"تعديل ميزانية {row.payload.get('ad_set_name') or row.ad_set_id}",
             "detail_ar": str(row.payload.get("reason_ar") or "مراجعة توزيع الميزانية المقترح."),
+            **localize_recommendation_payload(ad_set_id=row.ad_set_id, payload=row.payload or {}),
             "status": row.status.value,
             "created_at": row.created_at.isoformat() if row.created_at else None,
             "ad_set_id": row.ad_set_id,
@@ -345,6 +395,8 @@ def changelog(session: SessionDep, user: CurrentUser, store_id: uuid.UUID) -> li
             "payload_summary_ar": str(
                 (row.details or {}).get("note") or (row.details or {}).get("summary") or ""
             ),
+            "action_en": localize_changelog(row.action, row.details)[0],
+            "payload_summary_en": localize_changelog(row.action, row.details)[1],
             "action": row.action,
             "details": row.details,
         }
@@ -436,15 +488,26 @@ def ask_store(
         safe_question = scrub_text(body.question)
         state = build_store_state(session, store)
         if body.kind == "creative":
-            result = creative(safe_question, state, tenant_id=str(store.tenant_id))
+            creative_context = _creative_context(session, store)
+            result = creative(
+                safe_question,
+                state,
+                tenant_id=str(store.tenant_id),
+                selected_discounts=creative_context["selected_discounts"],
+                customer_constraints=creative_context["customer_constraints"],
+            )
             if result.get("blocked"):
                 raise HTTPException(status_code=400, detail="تم حظر الطلب بواسطة فحص الأمان.")
             trace = _trace_for_frontend(result.get("trace") or [])
+            angles_ar = result.get("angles_ar") or result.get("angles") or []
+            offers_ar = result.get("offers_ar") or result.get("offers") or []
+            angles_en = result.get("angles_en") or []
+            offers_en = result.get("offers_en") or []
             return {
                 "causes_ranked": [],
-                "recommendation_ar": " | ".join(
-                    str(item) for item in (result.get("angles") or []) + (result.get("offers") or [])
-                ),
+                "recommendation_ar": " | ".join(str(item) for item in angles_ar + offers_ar),
+                "recommendation_en": " | ".join(str(item) for item in angles_en + offers_en)
+                or "The creative agent did not return an English version.",
                 "agent_trace": trace,
                 "tokens": {
                     "in": sum(int(item.get("tokens_in") or 0) for item in trace),
@@ -472,6 +535,7 @@ def ask_store(
     response = {
         "causes_ranked": result.get("causes_ranked") or [],
         "recommendation_ar": result.get("recommendation_ar") or "",
+        "recommendation_en": result.get("recommendation_en") or "The diagnosis team did not return an English recommendation.",
         "agent_trace": _trace_for_frontend(result.get("agent_trace") or []),
         "tokens": result.get("tokens") or {"in": 0, "out": 0, "cached": 0},
         "cost_usd": float(result.get("cost_usd") or 0),
@@ -489,10 +553,11 @@ def monthly_report(
     store_id: uuid.UUID,
     month: str = Query(..., pattern=r"^\d{4}-\d{2}$"),
     format: Literal["html", "pdf"] = Query("html"),
+    language: Literal["ar", "en"] = Query("ar"),
 ) -> Response:
     store = access.user_can_access_store(session, user, store_id)
     try:
-        data, media, filename = reports.monthly_report(session, store, month, format)
+        data, media, filename = reports.monthly_report(session, store, month, format, language=language)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     return Response(
@@ -512,6 +577,7 @@ def _recommendation_response(rec: Recommendation) -> dict[str, Any]:
         "kind": "budget_allocation",
         "title_ar": f"تعديل ميزانية {rec.payload.get('ad_set_name') or rec.ad_set_id}",
         "detail_ar": str(rec.payload.get("reason_ar") or "مراجعة توزيع الميزانية المقترح."),
+        **localize_recommendation_payload(ad_set_id=rec.ad_set_id, payload=rec.payload or {}),
         "status": rec.status.value,
         "created_at": rec.created_at.isoformat() if rec.created_at else None,
         "ad_set_id": rec.ad_set_id,
