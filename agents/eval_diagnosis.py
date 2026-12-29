@@ -179,11 +179,79 @@ def score_set(pred_ids: list[str], truth_ids: list[str]) -> dict[str, Any]:
     return {"precision": round(prec, 3), "recall": round(rec, 3), "hit_top1": hit}
 
 
-def map_d0_proxy_ids(raw_pred_ids: list[str]) -> list[str]:
-    """Map D0 symptom labels via ``D0_PROXY_CAUSE_MAP`` (dropping unmapped labels)."""
+def validate_proxy_cause_map(
+    mapping: dict[str, str | None],
+    *,
+    allowed_symptoms: frozenset[str] | None = None,
+    approved_causes: frozenset[str] | None = None,
+) -> list[str]:
+    """Validate that a symptom-to-root-cause proxy map stays strictly separated.
+
+    Rules enforced without altering the approved taxonomy:
+    - Keys must be known D0 symptom labels (or ``"unknown"``), never root-cause IDs.
+    - ``"unknown"`` must always map to ``None``.
+    - Non-``None`` targets must belong strictly to ``taxonomy.APPROVED_ROOT_CAUSE_IDS``
+      (never symptom labels, ``"unknown"``, or invented IDs).
+    """
+    from agents import taxonomy
+
+    symptoms = allowed_symptoms if allowed_symptoms is not None else taxonomy.D0_SYMPTOM_SIGNALS
+    causes = approved_causes if approved_causes is not None else taxonomy.APPROVED_ROOT_CAUSE_IDS
+    errors: list[str] = []
+    if not isinstance(mapping, dict):
+        return ["Proxy cause map must be a dict."]
+    for key, target in mapping.items():
+        if key not in symptoms and key != taxonomy.UNKNOWN_CAUSE_ID:
+            errors.append(f"Invalid symptom key in proxy map: {key!r}")
+        if key == taxonomy.UNKNOWN_CAUSE_ID and target is not None:
+            errors.append(f"'unknown' must map to None, got {target!r}")
+        if target is None:
+            continue
+        if not isinstance(target, str) or not target.strip():
+            errors.append(f"Invalid target for {key!r}: {target!r}")
+        elif target in symptoms:
+            errors.append(f"Target for {key!r} cannot be a symptom label: {target!r}")
+        elif target == taxonomy.UNKNOWN_CAUSE_ID:
+            errors.append(f"Target for {key!r} cannot be 'unknown'")
+        elif target not in causes:
+            errors.append(f"Target for {key!r} is not an approved root-cause ID: {target!r}")
+    return errors
+
+
+def _classify_prediction_ids(raw_ids: list[str]) -> dict[str, list[str]]:
+    """Split predicted IDs into approved root causes, symptom signals, and unapproved IDs."""
+    from agents import taxonomy
+
+    approved: list[str] = []
+    symptoms: list[str] = []
+    unapproved: list[str] = []
+    for cid in raw_ids:
+        if cid in taxonomy.APPROVED_ROOT_CAUSE_IDS:
+            approved.append(cid)
+        elif cid in taxonomy.D0_SYMPTOM_SIGNALS:
+            symptoms.append(cid)
+        elif cid != taxonomy.UNKNOWN_CAUSE_ID:
+            unapproved.append(cid)
+    return {
+        "approved_root_cause_ids": approved,
+        "symptom_signal_ids": symptoms,
+        "unapproved_prediction_ids": unapproved,
+    }
+
+
+def map_d0_proxy_ids(
+    raw_pred_ids: list[str],
+    *,
+    proxy_map: dict[str, str | None] | None = None,
+) -> list[str]:
+    """Map D0 symptom labels via validated ``proxy_map`` (dropping unmapped labels)."""
+    mapping = D0_PROXY_CAUSE_MAP if proxy_map is None else proxy_map
+    errs = validate_proxy_cause_map(mapping)
+    if errs:
+        raise ValueError("Invalid D0 proxy cause map: " + "; ".join(errs))
     mapped: list[str] = []
     for cid in raw_pred_ids:
-        target = D0_PROXY_CAUSE_MAP.get(cid)
+        target = mapping.get(cid)
         if target and target not in mapped:
             mapped.append(target)
     return mapped
@@ -308,6 +376,9 @@ def _run_one(
         "metrics_from_history": metrics,
         "metrics_unavailable_reasons": unavailable_reasons,
         "raw_predicted_ids": [],
+        "approved_root_cause_ids": [],
+        "symptom_signal_ids": [],
+        "unapproved_prediction_ids": [],
         "mapped_proxy_ids": [],
         "blocked": False,
         "security_rejected": False,
@@ -362,7 +433,11 @@ def _run_one(
 
     record["effective_mode"] = res.get("mode", requested_mode)
     raw_ids = [str(c["cause_id"]) for c in (res.get("causes_ranked") or []) if isinstance(c, dict) and c.get("cause_id")]
+    classified = _classify_prediction_ids(raw_ids)
     record["raw_predicted_ids"] = raw_ids
+    record["approved_root_cause_ids"] = classified["approved_root_cause_ids"]
+    record["symptom_signal_ids"] = classified["symptom_signal_ids"]
+    record["unapproved_prediction_ids"] = classified["unapproved_prediction_ids"]
     record["is_unknown_prediction"] = bool(raw_ids) and all(cid == "unknown" for cid in raw_ids)
     record["mapped_proxy_ids"] = map_d0_proxy_ids(raw_ids) if record["effective_mode"] == "d0" and not effective_auto else []
     record["blocked"] = bool(res.get("blocked"))
@@ -457,16 +532,35 @@ def _summarize_taxonomy(non_blocked: list[dict[str, Any]]) -> dict[str, Any]:
             "unknown_rate": None,
             "taxonomy_rejected_runs_rate": None,
             "rejected_cause_ids_count": 0,
+            "symptom_signal_runs_rate": None,
+            "approved_root_cause_runs_rate": None,
+            "unapproved_prediction_runs_rate": None,
+            "symptom_labels_excluded_from_root_causes_count": 0,
             "taxonomy_compliance_rate": None,
         }
     unknown_runs = sum(1 for r in non_blocked if r.get("is_unknown_prediction"))
     rejected_runs = sum(1 for r in non_blocked if r.get("rejected_cause_ids"))
     rejected_total = sum(len(r.get("rejected_cause_ids") or []) for r in non_blocked)
+    symptom_runs = sum(1 for r in non_blocked if r.get("symptom_signal_ids"))
+    approved_runs = sum(1 for r in non_blocked if r.get("approved_root_cause_ids"))
+    unapproved_runs = sum(1 for r in non_blocked if r.get("unapproved_prediction_ids"))
+    symptom_label_count = sum(len(r.get("symptom_signal_ids") or []) for r in non_blocked)
+    non_compliant_runs = sum(
+        1
+        for r in non_blocked
+        if r.get("rejected_cause_ids")
+        or r.get("symptom_signal_ids")
+        or r.get("unapproved_prediction_ids")
+    )
     return {
         "unknown_rate": round(unknown_runs / total, 4),
         "taxonomy_rejected_runs_rate": round(rejected_runs / total, 4),
         "rejected_cause_ids_count": rejected_total,
-        "taxonomy_compliance_rate": round((total - rejected_runs) / total, 4),
+        "symptom_signal_runs_rate": round(symptom_runs / total, 4),
+        "approved_root_cause_runs_rate": round(approved_runs / total, 4),
+        "unapproved_prediction_runs_rate": round(unapproved_runs / total, 4),
+        "symptom_labels_excluded_from_root_causes_count": symptom_label_count,
+        "taxonomy_compliance_rate": round((total - non_compliant_runs) / total, 4),
     }
 
 
@@ -532,12 +626,15 @@ def _summarize_mode(
 
     if mode == "d0":
         ctrl_fp = [r for r in controls if any(cid != "unknown" for cid in r["raw_predicted_ids"])]
+        ctrl_symptom_fp = [r for r in controls if r.get("symptom_signal_ids")]
         summary.update(
             {
                 "accuracy_status": "EVALUABLE_D0_RULES",
+                "prediction_kind": "symptom_signals_only",
                 "strict_exact_id": _summarize_accuracy(rows, use_proxy=False),
                 "documented_proxy_map": _summarize_accuracy(rows, use_proxy=True),
                 "control_false_positive_rate": round(len(ctrl_fp) / len(controls), 4) if controls else None,
+                "control_symptom_alarm_rate": round(len(ctrl_symptom_fp) / len(controls), 4) if controls else None,
                 "d0_fallback_rate": None,
                 "critic_reject_rate": None,
                 "critic_parse_fail_rate": None,

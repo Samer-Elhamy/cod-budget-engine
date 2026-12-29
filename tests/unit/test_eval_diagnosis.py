@@ -433,3 +433,52 @@ def test_real_mode_records_provider_tokens_and_cost(monkeypatch: pytest.MonkeyPa
     assert summary["real_cost_usd"] == pytest.approx(0.0027)
     assert summary["mock_diagnostics"] is None
 
+
+def test_d0_symptom_labels_disjoint_from_approved_root_cause_taxonomy() -> None:
+    from agents import taxonomy
+
+    d0_symptoms = set(eval_diagnosis.D0_DIAGNOSIS_LABELS) - {taxonomy.UNKNOWN_CAUSE_ID}
+    assert d0_symptoms == set(taxonomy.D0_SYMPTOM_SIGNALS)
+    assert d0_symptoms.isdisjoint(taxonomy.APPROVED_ROOT_CAUSE_IDS)
+    assert eval_diagnosis.validate_proxy_cause_map(eval_diagnosis.D0_PROXY_CAUSE_MAP) == []
+
+
+@pytest.mark.parametrize(
+    ("bad_map", "expected_fragment"),
+    [
+        ({"reject_rate_up": "stock_out"}, "not an approved root-cause ID"),
+        ({"reject_rate_up": "low_roas"}, "cannot be a symptom label"),
+        ({"reject_rate_up": "unknown"}, "cannot be 'unknown'"),
+        ({"creative_fatigue": "creative_fatigue"}, "Invalid symptom key"),
+        ({"unknown": "courier_delay_refusal"}, "'unknown' must map to None"),
+        ({"low_roas": 123}, "Invalid target"),
+    ],
+)
+def test_invalid_proxy_cause_mappings_are_rejected(bad_map: dict, expected_fragment: str) -> None:
+    errs = eval_diagnosis.validate_proxy_cause_map(bad_map)
+    assert any(expected_fragment in e for e in errs), errs
+    with pytest.raises(ValueError, match="Invalid D0 proxy cause map"):
+        eval_diagnosis.map_d0_proxy_ids(["reject_rate_up"], proxy_map=bad_map)
+
+
+def test_d0_taxonomy_summary_separates_symptoms_from_root_causes() -> None:
+    report = eval_diagnosis.run_mock_evaluation(seeds=[42], modes=["d0"])
+    d0_m = report["metrics_by_mode"]["d0"]
+    assert d0_m["prediction_kind"] == "symptom_signals_only"
+    assert d0_m["strict_exact_id"]["hit_at_1"] == 0.0
+    assert d0_m["control_symptom_alarm_rate"] == 1.0
+
+    tax = d0_m["taxonomy_summary"]
+    assert tax["symptom_signal_runs_rate"] == 1.0
+    assert tax["approved_root_cause_runs_rate"] == 0.0
+    assert tax["unapproved_prediction_runs_rate"] == 0.0
+    assert tax["symptom_labels_excluded_from_root_causes_count"] >= d0_m["runs_total"]
+    # Symptom-only outputs must NOT report taxonomy_compliance_rate == 1.0.
+    assert tax["taxonomy_compliance_rate"] == 0.0
+
+    # Per-case runs never place symptom labels inside approved_root_cause_ids.
+    for row in report["per_case_runs"]:
+        assert row["approved_root_cause_ids"] == []
+        assert row["symptom_signal_ids"]
+
+
