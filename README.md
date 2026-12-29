@@ -32,9 +32,9 @@ npm run dev
 
 Vite يوجّه `/api/*` و`/static/*` إلى FastAPI على `http://127.0.0.1:8000`. غيّر `VITE_DEV_API_PROXY_TARGET` لو الـ Backend يعمل على عنوان آخر.
 
-## إعداد قاعدة البيانات في Render
+## النشر والإعدادات
 
-Blueprint يربط `DATABASE_URL` و`MIGRATION_DATABASE_URL` بقاعدة Render نفسها، ويضبط `APP_DB_ROLE` على مستخدم قاعدة البيانات الفعلي. بذلك لا تحاول migration رقم 005 منح صلاحيات لدور افتراضي غير موجود. يظل `CORS_ORIGINS` مطلوبًا ويجب أن يحتوي على أصل موقع Netlify المنشور.
+إعدادات Render وNetlify ومتغيرات الإنتاج وفحوصات الاتصال موجودة في [deploy/README.md](deploy/README.md). ملف Render Blueprint موجود في `deploy/render.yaml` ويجب اختياره بهذا المسار عند إنشاء Blueprint في Render.
 
 ## عقد التشخيص
 
