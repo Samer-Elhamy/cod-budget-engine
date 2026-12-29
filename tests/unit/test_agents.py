@@ -156,4 +156,4 @@ def test_creative_uses_empty_context_without_inventing_data(monkeypatch):
     agents.creative("اكتب زاوية", {}, tenant_id="tenant-1")
 
     assert captured["tool_results"][0]["selected_discounts"] == []
-    assert captured["tool_results"][0]["approved_customer_constraints"] == []
+    assert captured["tool_results"][0]["customer_constraints"] == []
