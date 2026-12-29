@@ -35,6 +35,42 @@ MONTHLY_TEMPLATE = Environment(autoescape=True).from_string(
 </body></html>"""
 )
 
+MONTHLY_TEMPLATE_EN = Environment(autoescape=True).from_string(
+    """<!DOCTYPE html>
+<html lang="en" dir="ltr">
+<head><meta charset="utf-8"/><title>Monthly report — {{ store_name }}</title>
+<style>body{font-family:Arial,sans-serif;margin:2rem;direction:ltr;text-align:left}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:8px;text-align:left}.muted{color:#666}</style>
+</head>
+<body>
+<h1>Monthly report — {{ month }}</h1>
+<h2>{{ store_name }}</h2>
+<p>Period: {{ month }}. Actual values are separated from values that cannot be calculated from the available data.</p>
+<ul>
+<li>Recorded gross order value (before adjustments): {{ gross_sales }}</li>
+<li>Estimated operating profit: {{ profit_after_refusal }}</li>
+<li>Cash collected from delivered orders: {{ cash_collected }}</li>
+<li>Refusal rate among known outcomes: {{ refusal_rate }}</li>
+<li>Shipment status coverage: {{ shipment_coverage }}</li>
+<li>Stockouts avoided: {{ stockouts_avoided }}</li>
+<li>Holdout comparison: {{ holdout_comparison }}</li>
+</ul>
+{% if profit_note %}<p class="muted">{{ profit_note }}</p>{% endif %}
+<table><tr><th>Metric</th><th>Value</th></tr>
+{% for row in rows %}<tr><td>{{ row.label }}</td><td>{{ row.value }}</td></tr>{% endfor %}
+</table>
+</body></html>"""
+)
+
+
+PROFIT_NOTES_EN = {
+    "لم يتم عرض ربح تقديري لأن بيانات المرتجعات لا تتضمن حتى الآن مبالغ الاسترداد وتكلفة معالجة المرتجع وكميات المخزون المستردة.": "Estimated profit is withheld because return data does not yet include refund amounts, return-handling costs, and restocked quantities.",
+    "لم يتم عرض ربح تقديري لأن حالة الشحن غير مكتملة لكل الطلبات.": "Estimated profit is withheld because shipment status is incomplete for one or more orders.",
+    "لم يتم عرض ربح تقديري لأن بيانات المنتجات أو تفاصيل الطلبات غير مكتملة.": "Estimated profit is withheld because product or order-line data is incomplete.",
+    "لم يتم عرض ربح تقديري لأن بعض الطلبات لا تحتوي على تفاصيل المنتجات.": "Estimated profit is withheld because some orders do not include product line items.",
+    "لم يتم عرض ربح تقديري لأن تكلفة أحد المنتجات غير موجودة.": "Estimated profit is withheld because a product cost is missing.",
+    "لم يتم عرض ربح تقديري لأن حقول التكلفة أو رسوم التحصيل غير مكتملة.": "Estimated profit is withheld because cost or cash-on-delivery fee fields are incomplete.",
+}
+
 
 def _classify_status(raw: Any) -> str | None:
     value = str(raw or "").strip().casefold()
@@ -74,13 +110,13 @@ def _order_statuses(orders: list[dict[str, Any]], shipments: list[dict[str, Any]
     return statuses
 
 
-def monthly_report(session: Session, store: Store, month: str, fmt: str) -> tuple[bytes, str, str]:
+def monthly_report(\n    session: Session, store: Store, month: str, fmt: str, language: str = "ar"\n) -> tuple[bytes, str, str]:
     try:
         first_day = date.fromisoformat(f"{month}-01")
     except ValueError as exc:
-        raise ValueError("الشهر يجب أن يكون بصيغة YYYY-MM") from exc
+        raise ValueError("Month must use YYYY-MM format." if language == "en" else "الشهر يجب أن يكون بصيغة YYYY-MM") from exc
     if first_day.strftime("%Y-%m") != month:
-        raise ValueError("الشهر يجب أن يكون بصيغة YYYY-MM")
+        raise ValueError("Month must use YYYY-MM format." if language == "en" else "الشهر يجب أن يكون بصيغة YYYY-MM")
 
     snapshot = session.exec(
         select(StoreDataSnapshot).where(
@@ -137,33 +173,64 @@ def monthly_report(session: Session, store: Store, month: str, fmt: str) -> tupl
     refusal_rate = len(refused_ids) / len(known_ids) if known_ids else None
     shipment_coverage = len(known_ids) / len(by_id) if by_id else 0.0
 
-    rows = [
-        {"label": "عدد الطلبات المسجلة", "value": len(orders)},
-        {"label": "الطلبات المسلّمة", "value": len(delivered_ids)},
-        {"label": "الطلبات المرفوضة", "value": len(refused_ids)},
-        {"label": "الطلبات المرتجعة", "value": len(returned_ids)},
-        {"label": "الطلبات بحالة غير محسومة", "value": len(by_id) - len(known_ids)},
-        {"label": "إجمالي قيمة الطلبات", "value": f"{gross_sales:,.2f} جنيه"},
-        {"label": "إنفاق الإعلانات", "value": f"{ad_spend:,.2f} جنيه"},
-        {"label": "نسبة الرفض من الحالات المعروفة", "value": f"{refusal_rate * 100:.1f}%" if refusal_rate is not None else "غير متاح"},
-    ]
-    context = {
-        "store_name": store.name,
-        "month": month,
-        "gross_sales": f"{gross_sales:,.2f} جنيه",
-        "profit_after_refusal": f"{profit:,.2f} جنيه" if profit is not None else "غير متاح",
-        "profit_note": profit_note,
-        "cash_collected": f"{cash_collected:,.2f} جنيه" if cash_collected is not None else "غير متاح — لا توجد قيمة تحصيل فعلية كاملة لكل الطلبات المسلّمة",
-        "refusal_rate": f"{refusal_rate * 100:.1f}%" if refusal_rate is not None else "غير متاح",
-        "shipment_coverage": f"{shipment_coverage * 100:.1f}%",
-        "stockouts_avoided": "غير متاح — لا توجد أحداث موثقة لهذا المؤشر",
-        "holdout_comparison": "غير متاح — لا توجد نتائج Holdout مرتبطة بهذا المتجر والشهر",
-        "rows": rows,
-    }
-    html = MONTHLY_TEMPLATE.render(**context)
+    currency_suffix = "EGP" if language == "en" else "جنيه"
+    unavailable = "Not available" if language == "en" else "غير متاح"
+    rows = (
+        [
+            {"label": "Recorded orders", "value": len(orders)},
+            {"label": "Delivered orders", "value": len(delivered_ids)},
+            {"label": "Refused orders", "value": len(refused_ids)},
+            {"label": "Returned orders", "value": len(returned_ids)},
+            {"label": "Orders with unresolved status", "value": len(by_id) - len(known_ids)},
+            {"label": "Gross order value", "value": f"{gross_sales:,.2f} {currency_suffix}"},
+            {"label": "Advertising spend", "value": f"{ad_spend:,.2f} {currency_suffix}"},
+            {"label": "Refusal rate among known outcomes", "value": f"{refusal_rate * 100:.1f}%" if refusal_rate is not None else unavailable},
+        ]
+        if language == "en"
+        else [
+            {"label": "عدد الطلبات المسجلة", "value": len(orders)},
+            {"label": "الطلبات المسلّمة", "value": len(delivered_ids)},
+            {"label": "الطلبات المرفوضة", "value": len(refused_ids)},
+            {"label": "الطلبات المرتجعة", "value": len(returned_ids)},
+            {"label": "الطلبات بحالة غير محسومة", "value": len(by_id) - len(known_ids)},
+            {"label": "إجمالي قيمة الطلبات", "value": f"{gross_sales:,.2f} {currency_suffix}"},
+            {"label": "إنفاق الإعلانات", "value": f"{ad_spend:,.2f} {currency_suffix}"},
+            {"label": "نسبة الرفض من الحالات المعروفة", "value": f"{refusal_rate * 100:.1f}%" if refusal_rate is not None else unavailable},
+        ]
+    )
+    if language == "en":
+        context = {
+            "store_name": store.name,
+            "month": month,
+            "gross_sales": f"{gross_sales:,.2f} EGP",
+            "profit_after_refusal": f"{profit:,.2f} EGP" if profit is not None else unavailable,
+            "profit_note": PROFIT_NOTES_EN.get(profit_note, "Estimated profit cannot be calculated from the available source data." if profit_note else None),
+            "cash_collected": f"{cash_collected:,.2f} EGP" if cash_collected is not None else "Not available — a complete actual collection amount is missing for one or more delivered orders.",
+            "refusal_rate": f"{refusal_rate * 100:.1f}%" if refusal_rate is not None else unavailable,
+            "shipment_coverage": f"{shipment_coverage * 100:.1f}%",
+            "stockouts_avoided": "Not available — no recorded events exist for this metric.",
+            "holdout_comparison": "Not available — no Holdout results are linked to this store and month.",
+            "rows": rows,
+        }
+        html = MONTHLY_TEMPLATE_EN.render(**context)
+    else:
+        context = {
+            "store_name": store.name,
+            "month": month,
+            "gross_sales": f"{gross_sales:,.2f} جنيه",
+            "profit_after_refusal": f"{profit:,.2f} جنيه" if profit is not None else unavailable,
+            "profit_note": profit_note,
+            "cash_collected": f"{cash_collected:,.2f} جنيه" if cash_collected is not None else "غير متاح — لا توجد قيمة تحصيل فعلية كاملة لكل الطلبات المسلّمة",
+            "refusal_rate": f"{refusal_rate * 100:.1f}%" if refusal_rate is not None else unavailable,
+            "shipment_coverage": f"{shipment_coverage * 100:.1f}%",
+            "stockouts_avoided": "غير متاح — لا توجد أحداث موثقة لهذا المؤشر",
+            "holdout_comparison": "غير متاح — لا توجد نتائج Holdout مرتبطة بهذا المتجر والشهر",
+            "rows": rows,
+        }
+        html = MONTHLY_TEMPLATE.render(**context)
     if fmt == "html":
-        return html.encode("utf-8"), "text/html; charset=utf-8", f"report-{month}.html"
-    return _html_to_pdf(html), "application/pdf", f"report-{month}.pdf"
+        return html.encode("utf-8"), "text/html; charset=utf-8", f"report-{month}-{language}.html"
+    return _html_to_pdf(html), "application/pdf", f"report-{month}-{language}.pdf"
 
 
 def _profit_after_refusal(
