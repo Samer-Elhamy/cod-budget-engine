@@ -1,14 +1,17 @@
 import { defineConfig, devices } from "@playwright/test"
 import path from "node:path"
-import { fileURLToPath } from "node:url"
 
-const root = path.dirname(fileURLToPath(import.meta.url))
-const frontendDir = path.join(root, "../../frontend")
+// The config is invoked from the frontend directory in CI. Resolve paths from
+// the caller's working directory so Playwright does not depend on import.meta
+// in a TypeScript config outside the frontend package's ESM scope.
+const cwd = process.cwd()
+const frontendDir = path.basename(cwd) === "frontend" ? cwd : path.join(cwd, "frontend")
+const testDir = path.resolve(frontendDir, "../tests/e2e")
 
 const baseURL = process.env.BASE_URL ?? "http://127.0.0.1:5173"
 
 export default defineConfig({
-  testDir: root,
+  testDir,
   fullyParallel: false,
   workers: 1,
   retries: process.env.CI ? 1 : 0,
