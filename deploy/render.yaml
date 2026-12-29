@@ -5,14 +5,14 @@ services:
     dockerfilePath: deploy/backend.Dockerfile
     dockerContext: .
     plan: starter
+    branch: main
+    autoDeployTrigger: checksPass
     healthCheckPath: /api/v1/health
     envVars:
       - key: DATABASE_URL
         fromDatabase:
           name: cod-budget-db
           property: connectionString
-      # The migration runner uses the database owner; the runtime role is
-      # explicitly set to the same managed user unless a separate role is provisioned.
       - key: MIGRATION_DATABASE_URL
         fromDatabase:
           name: cod-budget-db
@@ -21,10 +21,15 @@ services:
         fromDatabase:
           name: cod-budget-db
           property: user
-      - key: REDIS_URL
+      - key: CELERY_BROKER_URL
         fromService:
           name: cod-budget-redis
-          type: redis
+          type: keyvalue
+          property: connectionString
+      - key: CELERY_RESULT_BACKEND
+        fromService:
+          name: cod-budget-redis
+          type: keyvalue
           property: connectionString
       - key: SECRET_KEY
         generateValue: true
@@ -54,6 +59,9 @@ services:
     runtime: docker
     dockerfilePath: deploy/backend.Dockerfile
     dockerCommand: celery -A backend.app.worker worker -l info
+    plan: starter
+    branch: main
+    autoDeployTrigger: checksPass
     envVars:
       - key: DATABASE_URL
         fromDatabase:
@@ -63,10 +71,15 @@ services:
         fromDatabase:
           name: cod-budget-db
           property: user
-      - key: REDIS_URL
+      - key: CELERY_BROKER_URL
         fromService:
           name: cod-budget-redis
-          type: redis
+          type: keyvalue
+          property: connectionString
+      - key: CELERY_RESULT_BACKEND
+        fromService:
+          name: cod-budget-redis
+          type: keyvalue
           property: connectionString
       - key: SECRET_KEY
         fromService:
@@ -83,6 +96,26 @@ services:
           name: cod-budget-api
           type: web
           envVarKey: PII_SALT
+      - key: FIRST_SUPERUSER_PASSWORD
+        fromService:
+          name: cod-budget-api
+          type: web
+          envVarKey: FIRST_SUPERUSER_PASSWORD
+      - key: DEMO_STORE_OWNER_PASSWORD
+        fromService:
+          name: cod-budget-api
+          type: web
+          envVarKey: DEMO_STORE_OWNER_PASSWORD
+      - key: DEMO_MEDIA_BUYER_PASSWORD
+        fromService:
+          name: cod-budget-api
+          type: web
+          envVarKey: DEMO_MEDIA_BUYER_PASSWORD
+      - key: DEMO_OPERATOR_PASSWORD
+        fromService:
+          name: cod-budget-api
+          type: web
+          envVarKey: DEMO_OPERATOR_PASSWORD
       - key: ENVIRONMENT
         value: production
       - key: ALLOW_DEMO_DATA
@@ -90,13 +123,14 @@ services:
       - key: CELERY_TASK_ALWAYS_EAGER
         value: "false"
 
+  - type: keyvalue
+    name: cod-budget-redis
+    plan: starter
+    ipAllowList: []
+    maxmemoryPolicy: allkeys-lru
+
 databases:
   - name: cod-budget-db
     plan: starter
     databaseName: cod_budget
     user: cod
-
-redis:
-  - name: cod-budget-redis
-    plan: starter
-    maxmemoryPolicy: allkeys-lru
