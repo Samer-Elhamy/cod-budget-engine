@@ -408,7 +408,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
     t: (key, variables) => {
       let message: string = messages[language][key] ?? key
       for (const [name, replacement] of Object.entries(variables ?? {})) {
-        message = message.replaceAll(`{${name}}`, String(replacement))
+        message = message.split(`{${name}}`).join(String(replacement))
       }
       return message
     },
