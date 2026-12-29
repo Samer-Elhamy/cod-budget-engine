@@ -110,7 +110,9 @@ def _order_statuses(orders: list[dict[str, Any]], shipments: list[dict[str, Any]
     return statuses
 
 
-def monthly_report(\n    session: Session, store: Store, month: str, fmt: str, language: str = "ar"\n) -> tuple[bytes, str, str]:
+def monthly_report(
+    session: Session, store: Store, month: str, fmt: str, language: str = "ar"
+) -> tuple[bytes, str, str]:
     try:
         first_day = date.fromisoformat(f"{month}-01")
     except ValueError as exc:
