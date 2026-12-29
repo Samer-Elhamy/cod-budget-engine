@@ -4,29 +4,34 @@ import os
 import subprocess
 import sys
 
-from sim import demo_store, run_policy
-from sim.config import SimConfig
-from sim.rng import CRN
+from contracts import validate
+from sim import demo_store
+from sim.config import SimConfig, default_store_layout, default_true_params
+from sim.engine import run_simulation
 
 
 def test_demo_store_validates():
-    from contracts import validate
-
     state = demo_store(seed=99, weeks=4)
     validate("state", state)
     assert state["currency"] == "EGP"
     assert len(state["history"]) > 0
 
 
-def test_run_policy_crn_deterministic():
-    from core.engine import plan_week
-
+def test_run_simulation_crn_deterministic():
     def policy(state, week_idx):
-        return plan_week(state, engine="a2")
+        return {
+            "allocations": [
+                {"ad_set_id": ad_set["id"], "budget": 1200.0}
+                for ad_set in state["ad_sets"]
+            ],
+            "discounts": [],
+            "rotations": [],
+        }
 
-    first = run_policy(policy, seed=7, weeks=3, config=SimConfig(seed=7, weeks=3))
-    second = run_policy(policy, seed=7, weeks=3, config=SimConfig(seed=7, weeks=3))
+    first = run_simulation(policy, seed=7, weeks=3, config=SimConfig(seed=7, weeks=3))
+    second = run_simulation(policy, seed=7, weeks=3, config=SimConfig(seed=7, weeks=3))
     assert first["total_profit"] == second["total_profit"]
+    assert first["history"] == second["history"]
 
 
 def test_crn_stream_is_stable_across_python_hash_seeds():
@@ -41,8 +46,6 @@ def test_crn_stream_is_stable_across_python_hash_seeds():
 
 
 def test_product_iteration_order_does_not_change_simulation_results():
-    from sim.config import default_store_layout
-
     def policy(state, week_idx):
         return {
             "allocations": [
@@ -57,11 +60,13 @@ def test_product_iteration_order_does_not_change_simulation_results():
     layout_b = default_store_layout()
     layout_b["products"] = list(reversed(layout_b["products"]))
 
-    result_a = run_policy(
-        policy, seed=31, weeks=3, config=SimConfig(seed=31, weeks=3), layout=layout_a
+    result_a = run_simulation(
+        policy, seed=31, weeks=3, config=SimConfig(seed=31, weeks=3),
+        layout=layout_a, true_params=default_true_params(),
     )
-    result_b = run_policy(
-        policy, seed=31, weeks=3, config=SimConfig(seed=31, weeks=3), layout=layout_b
+    result_b = run_simulation(
+        policy, seed=31, weeks=3, config=SimConfig(seed=31, weeks=3),
+        layout=layout_b, true_params=default_true_params(),
     )
     assert result_a["weekly_kpis"] == result_b["weekly_kpis"]
     assert result_a["history"] == result_b["history"]
