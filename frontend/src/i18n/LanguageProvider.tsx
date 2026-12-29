@@ -377,9 +377,10 @@ const STORAGE_KEY = "cod-language"
 
 function getInitialLanguage(): Language {
   try {
-    return localStorage.getItem(STORAGE_KEY) === "en" ? "en" : "ar"
+    const savedLanguage = localStorage.getItem(STORAGE_KEY)
+    return savedLanguage === "ar" || savedLanguage === "en" ? savedLanguage : "en"
   } catch {
-    return "ar"
+    return "en"
   }
 }
 
