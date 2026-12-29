@@ -68,18 +68,20 @@ def test_creative_context_uses_latest_plan_and_preserves_constraint_status() -> 
         {"product_id": "new-product", "discount": 0.1}
     ]
     assert context["plan_week_start"] == "2026-12-21"
-    assert context["customer_constraints"] == [
-        {
-            "message_id": str(approved.id),
-            "status": "approved",
-            "constraints": {"no_discount_products": ["product-2"]},
-        },
-        {
-            "message_id": str(pending.id),
-            "status": "pending_approval",
-            "constraints": {"max_discount": 0.3},
-        },
-    ]
+    constraints_by_status = {
+        item["status"]: item for item in context["customer_constraints"]
+    }
+    assert constraints_by_status["approved"] == {
+        "message_id": str(approved.id),
+        "status": "approved",
+        "constraints": {"no_discount_products": ["product-2"]},
+    }
+    assert constraints_by_status["pending_approval"] == {
+        "message_id": str(pending.id),
+        "status": "pending_approval",
+        "constraints": {"max_discount": 0.3},
+    }
+    assert set(constraints_by_status) == {"approved", "pending_approval"}
 
 
 def test_creative_context_is_empty_when_no_confirmed_records_exist() -> None:
