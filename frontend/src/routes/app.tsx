@@ -8,6 +8,8 @@ import {
   SidebarTrigger,
 } from "@/components/ui/sidebar"
 import { isLoggedIn } from "@/hooks/useAuth"
+import { useLanguage } from "@/i18n/LanguageProvider"
+import { LanguageSwitcher } from "@/components/Common/LanguageSwitcher"
 
 export const Route = createFileRoute("/app")({
   beforeLoad: () => {
