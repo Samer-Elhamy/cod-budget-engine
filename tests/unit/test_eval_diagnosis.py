@@ -372,6 +372,7 @@ def test_eval_reports_escalation_taxonomy_kb_halting_and_replay_ids(tmp_path: Pa
     assert summary["escalation_summary"]["counts"]["L2"] == 1
     assert summary["taxonomy_summary"]["rejected_cause_ids_count"] == 1
     assert summary["taxonomy_summary"]["taxonomy_compliance_rate"] == 0.5
+    assert summary["taxonomy_summary"]["taxonomy_compliance_status"] == "APPLICABLE_ROOT_CAUSE_MODE"
     assert summary["kb_summary"]["kb_enabled"] is True
     assert summary["kb_summary"]["kb_hits_total"] >= 1
     assert summary["missing_replay_id_rate"] == 0.0
@@ -473,8 +474,9 @@ def test_d0_taxonomy_summary_separates_symptoms_from_root_causes() -> None:
     assert tax["approved_root_cause_runs_rate"] == 0.0
     assert tax["unapproved_prediction_runs_rate"] == 0.0
     assert tax["symptom_labels_excluded_from_root_causes_count"] >= d0_m["runs_total"]
-    # Symptom-only outputs must NOT report taxonomy_compliance_rate == 1.0.
-    assert tax["taxonomy_compliance_rate"] == 0.0
+    # Symptom-only outputs are not applicable for root-cause compliance (None, not 0.0).
+    assert tax["taxonomy_compliance_rate"] is None
+    assert tax["taxonomy_compliance_status"] == "NOT_APPLICABLE_SYMPTOM_SIGNALS_ONLY"
 
     # Per-case runs never place symptom labels inside approved_root_cause_ids.
     for row in report["per_case_runs"]:

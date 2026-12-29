@@ -525,7 +525,11 @@ def _summarize_escalation(non_blocked: list[dict[str, Any]]) -> dict[str, Any] |
     }
 
 
-def _summarize_taxonomy(non_blocked: list[dict[str, Any]]) -> dict[str, Any]:
+def _summarize_taxonomy(
+    non_blocked: list[dict[str, Any]],
+    *,
+    symptom_signals_only: bool = False,
+) -> dict[str, Any]:
     total = len(non_blocked)
     if not total:
         return {
@@ -537,6 +541,9 @@ def _summarize_taxonomy(non_blocked: list[dict[str, Any]]) -> dict[str, Any]:
             "unapproved_prediction_runs_rate": None,
             "symptom_labels_excluded_from_root_causes_count": 0,
             "taxonomy_compliance_rate": None,
+            "taxonomy_compliance_status": (
+                "NOT_APPLICABLE_SYMPTOM_SIGNALS_ONLY" if symptom_signals_only else "NO_RUNS"
+            ),
         }
     unknown_runs = sum(1 for r in non_blocked if r.get("is_unknown_prediction"))
     rejected_runs = sum(1 for r in non_blocked if r.get("rejected_cause_ids"))
@@ -552,6 +559,12 @@ def _summarize_taxonomy(non_blocked: list[dict[str, Any]]) -> dict[str, Any]:
         or r.get("symptom_signal_ids")
         or r.get("unapproved_prediction_ids")
     )
+    if symptom_signals_only:
+        compliance_rate: float | None = None
+        compliance_status = "NOT_APPLICABLE_SYMPTOM_SIGNALS_ONLY"
+    else:
+        compliance_rate = round((total - non_compliant_runs) / total, 4)
+        compliance_status = "APPLICABLE_ROOT_CAUSE_MODE"
     return {
         "unknown_rate": round(unknown_runs / total, 4),
         "taxonomy_rejected_runs_rate": round(rejected_runs / total, 4),
@@ -560,7 +573,8 @@ def _summarize_taxonomy(non_blocked: list[dict[str, Any]]) -> dict[str, Any]:
         "approved_root_cause_runs_rate": round(approved_runs / total, 4),
         "unapproved_prediction_runs_rate": round(unapproved_runs / total, 4),
         "symptom_labels_excluded_from_root_causes_count": symptom_label_count,
-        "taxonomy_compliance_rate": round((total - non_compliant_runs) / total, 4),
+        "taxonomy_compliance_rate": compliance_rate,
+        "taxonomy_compliance_status": compliance_status,
     }
 
 
@@ -616,7 +630,7 @@ def _summarize_mode(
             else None
         ),
         "escalation_summary": _summarize_escalation(non_blocked),
-        "taxonomy_summary": _summarize_taxonomy(non_blocked),
+        "taxonomy_summary": _summarize_taxonomy(non_blocked, symptom_signals_only=(mode == "d0")),
         "kb_summary": _summarize_kb(non_blocked),
         "halting_summary": _summarize_halting(non_blocked),
         "missing_replay_id_rate": round(missing_replay / len(llm_runs), 4) if llm_runs else None,
