@@ -21,7 +21,7 @@ export const Route = createFileRoute("/app/stores/$storeId/ask")({
 
 function AskPage() {
   const { storeId } = Route.useParams()
-  const { t, language, direction } = useLanguage()
+  const { t, direction } = useLanguage()
   const [question, setQuestion] = useState(t("ask.defaultQuestion"))
   const [kind, setKind] = useState<"diagnosis" | "creative">("diagnosis")
   const [answer, setAnswer] = useState<AskResponse | null>(null)
@@ -32,7 +32,7 @@ function AskPage() {
       if (current === "Why did profit decline this week?") return t("ask.defaultQuestion")
       return current
     })
-  }, [language, t])
+  }, [t])
 
   const mutation = useMutation({
     mutationFn: () => api.ask(storeId, question, kind),
