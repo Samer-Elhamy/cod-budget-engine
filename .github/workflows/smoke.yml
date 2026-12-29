@@ -11,7 +11,7 @@ on:
 
 jobs:
   playwright:
-    if: ${{ github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success' }}
+    if: ${{ (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') && vars.PRODUCTION_URL != '' && vars.API_BASE_URL != '' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -44,3 +44,22 @@ jobs:
       - name: Run non-mutating production smoke
         working-directory: frontend
         run: bunx playwright test -c ../tests/e2e/playwright.config.ts
+
+  production-smoke-not-configured:
+    if: ${{ (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success') && (vars.PRODUCTION_URL == '' || vars.API_BASE_URL == '') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Explain why production smoke was skipped
+        run: |
+          echo "::warning::Production smoke was not run because the production endpoint variables are not configured."
+          {
+            echo "## Production smoke not run"
+            echo ""
+            echo "The smoke test is intentionally skipped until both GitHub Actions repository variables are set:"
+            echo "- `PRODUCTION_URL` — the public Netlify site origin."
+            echo "- `API_BASE_URL` — the public Render API origin."
+            echo ""
+            echo "Set both values in Settings → Secrets and variables → Actions → Variables, then run Smoke E2E manually or wait for the next successful main CI run."
+          } >> "$GITHUB_STEP_SUMMARY"
