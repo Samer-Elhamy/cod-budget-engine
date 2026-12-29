@@ -23,14 +23,14 @@ import { useLanguage } from "@/i18n/LanguageProvider"
 import { toast } from "sonner"
 
 const TEMPLATES: Record<UploadKind, string> = {
-  orders: "order_id,sku,size,qty,phone,status\n",
-  inventory: "sku,product_name,size,qty\n",
-  ad_spend: "date,ad_set_id,spend,impressions,clicks\n",
+  orders: "order_id,order_date,product_id,size,quantity,total,cash_collected,ad_set_id,utm_campaign,status,line_total\n",
+  inventory: "product_id,size,quantity\n",
+  ad_spend: "date,ad_set_id,spend,impressions,clicks,campaign_id,content_ids\n",
   shipments: "shipment_id,order_id,status,delivered_at\n",
   products: "product_id,product_name,category,price,unit_cost,ship_cost,refusal_cost,cod_fee_rate,core_sizes,stale_value,discount_options\n",
   google_ads: "date,ad_set_id,spend,impressions,clicks,campaign_id,content_ids\n",
-  meta_report: "campaign,ad_set,spend,results\n",
-  tiktok_report: "campaign,ad_group,spend,conversions\n",
+  meta_report: "date,ad_set_id,spend,impressions,clicks,campaign_id,content_ids\n",
+  tiktok_report: "date,ad_set_id,spend,impressions,clicks,campaign_id,content_ids\n",
 }
 
 export const Route = createFileRoute("/app/stores/$storeId/upload")({
