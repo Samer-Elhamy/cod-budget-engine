@@ -8,10 +8,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
-import { useStoreContext } from "./StoreContext"
+import { useStoreContext } from "./StoreContext"\nimport { useLanguage } from "@/i18n/LanguageProvider"
 
 export function StoreSwitcher() {
-  const { storeId, setStoreId } = useStoreContext()
+  const { t } = useLanguage()\n  const { storeId, setStoreId } = useStoreContext()
   const navigate = useNavigate()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const { data: stores = [] } = useQuery({
@@ -28,8 +28,8 @@ export function StoreSwitcher() {
 
   return (
     <Select value={storeId} onValueChange={onChange}>
-      <SelectTrigger className="w-[220px]" aria-label="اختيار المتجر">
-        <SelectValue placeholder="المتجر" />
+      <SelectTrigger className="w-[220px]" aria-label={t("common.selectStore")}>
+        <SelectValue placeholder={t("common.store")} />
       </SelectTrigger>
       <SelectContent>
         {stores.map((s) => (
