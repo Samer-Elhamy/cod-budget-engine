@@ -245,8 +245,8 @@ def test_upload_validation_errors_include_english_messages(
             "file": (
                 "orders.csv",
                 (
-                    "order_id,order_date,product_id,size,quantity,total\\n"
-                    "O-1,not-a-date,P-1,M,1,-5\\n"
+                    "order_id,order_date,product_id,size,quantity,total\n"
+                    "O-1,not-a-date,P-1,M,1,-5\n"
                 ).encode("utf-8"),
                 "text/csv",
             )
