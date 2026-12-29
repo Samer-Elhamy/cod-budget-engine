@@ -12,6 +12,8 @@ Learning cap: \(G_{\max} = \lfloor B / x_{\text{learn}}\rfloor\), \(x_{\text{lea
 
 ## Demand and adstock
 
+The time step \(t\) is one week. See `docs/decisions/simulator-units-and-accounting.md` for units, calibration and accounting.
+
 \[
 A_{i,t} = \tilde{x}_{i,t} + \lambda_i A_{i,t-1}
 \]
@@ -41,7 +43,7 @@ m_{i,t} = (1-r_{i,t})\bigl[p_i(1-d_i)(1-\phi) - c_i\bigr] - h_i - r_{i,t} k_i
 
 Sales \(S_{ij,t} \le I_{ij,t}\). Core-size stockouts apply penalty \(\rho^{\text{size}}\) on effective demand in the simulator.
 
-Inventory roll-forward includes refused units returning after \(L_r\) days and post-delivery returns after 14 days.
+Inventory roll-forward includes refused units returning after \(L_r\) days, post-delivery returns after 14 days, and weekly replenishment to opening stock.
 
 ## MILP
 

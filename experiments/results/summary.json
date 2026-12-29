@@ -2,63 +2,63 @@
   "seeds": 40,
   "weeks": 8,
   "margin_M": 0.05,
-  "margin_abs_egp": 6525.39209525695,
+  "margin_abs_egp": 864.026616666666,
   "H1": {
     "hypothesis": "B profit > A",
-    "mean_B": -133404.16908489398,
-    "mean_A": -128784.42765794233,
+    "mean_B": 18663.750999999982,
+    "mean_A": 15822.336999999976,
     "bootstrap_ci_diff": {
-      "mean_diff": -4619.741426951638,
-      "ci_low": -5097.385231146289,
-      "ci_high": -4167.30655203292
+      "mean_diff": 2841.4140000000098,
+      "ci_low": 782.6733187500105,
+      "ci_high": 5047.774668750009
     },
-    "p_value_two_sided": 8.630512563862282e-22,
-    "supported": false
+    "p_value_two_sided": 0.010666940243664439,
+    "supported": true
   },
   "H2": {
     "hypothesis": "B profit > A2",
-    "mean_B": -133404.16908489398,
-    "mean_A2": -129334.9289725807,
+    "mean_B": 18663.750999999982,
+    "mean_A2": 16628.729999999985,
     "bootstrap_ci_diff": {
-      "mean_diff": -4069.240112313267,
-      "ci_low": -4508.105934940034,
-      "ci_high": -3616.5835757977225
+      "mean_diff": 2035.021,
+      "ci_low": -92.94035625000265,
+      "ci_high": 4168.429531250001
     },
-    "p_value_two_sided": 3.954468351184359e-20,
+    "p_value_two_sided": 0.06109568546884031,
     "supported": false
   },
   "H3": {
     "hypothesis": "B non-inferior to A and A2 (M=0.05) and superior to at least one",
     "non_inferiority_A": {
-      "mean_diff": -4619.741426951638,
-      "margin": 6525.39209525695,
-      "p_value": 3.3306690738754696e-16,
+      "mean_diff": 2841.4140000000098,
+      "margin": 864.026616666666,
+      "p_value": 0.00023442474228374532,
       "non_inferior": true
     },
     "non_inferiority_A2": {
-      "mean_diff": -4069.240112313267,
-      "margin": 6525.39209525695,
-      "p_value": 0.0,
+      "mean_diff": 2035.021,
+      "margin": 864.026616666666,
+      "p_value": 0.003004467016718526,
       "non_inferior": true
     },
     "bretz": {
       "rejected": {
-        "B_vs_A": false,
-        "B_vs_A2": false
+        "B_vs_A": true,
+        "B_vs_A2": true
       },
       "adjusted_alpha": {
-        "B_vs_A": 0.05,
+        "B_vs_A": 0.025,
         "B_vs_A2": 0.05
       }
     },
-    "supported": false
+    "supported": true
   },
   "H4": {
     "hypothesis": "factorial engine effects",
     "engine_means": {
-      "a": -128784.42765794233,
-      "a2": -129334.9289725807,
-      "milp": -133404.16908489398
+      "a": 15822.336999999976,
+      "a2": 16628.729999999985,
+      "milp": 18663.750999999982
     },
     "factorial_supported": true
   },

@@ -76,3 +76,18 @@ def test_milp_blocks_weekly_budget_that_cash_cannot_fund():
         v["code"] == "CASH_BUDGET_INFEASIBLE"
         for v in decision["validator"]["violations"]
     )
+
+
+def test_milp_prefers_higher_margin_product(monkeypatch):
+    monkeypatch.setenv("COD_ENGINE_ESTIMATE_FAST", "1")
+    state = demo_store(seed=5, weeks=3)
+    state["ad_sets"] = [g for g in state["ad_sets"] if g["id"] in ("g2", "g4")]
+    state["budget_weekly"] = 6000.0
+    for g in state["ad_sets"]:
+        g["spend_last_week"] = 3000.0
+    for p in state["products"]:
+        p.update(price=500.0, unit_cost=100.0 if p["id"] == "p4" else 300.0, ship_cost=50.0)
+    par = {"a": 60.0, "b": 8.0, "kappa": 6000.0, "lam": 0.3, "r0": 0.14, "rho": 0.1, "kappa_r": 5000.0, "eps": 1.3}
+    d = plan_milp(state, estimates={p["id"]: par for p in state["products"]})
+    alloc = {a["ad_set_id"]: a["budget"] for a in d["allocations"]}
+    assert alloc["g4"] > alloc["g2"]

@@ -1,4 +1,4 @@
-"""Daily simulation core."""
+"""Simulation core: weekly demand model executed in daily steps."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from typing import Any, Callable, Iterable
 
 import numpy as np
 
-from sim.causes import apply_cause_modifiers, causes_by_id, load_all_causes
+from sim.causes import apply_cause_modifiers, cause_is_active, causes_by_id, load_all_causes
 from sim.config import SimConfig, default_store_layout, default_true_params
 from sim.rng import CRN
 
@@ -38,6 +38,8 @@ class ProductRuntime:
     adstock: float = 0.0
     discount: float = 0.0
     price: float = 0.0
+    adstock_initialized: bool = False
+    target_inventory: dict[str, int] = field(default_factory=dict)
 
 
 @dataclass
@@ -49,6 +51,27 @@ class SimState:
     pending_cash: deque = field(default_factory=deque)
     refused_returns: deque = field(default_factory=deque)
     post_delivery_returns: deque = field(default_factory=deque)
+
+
+def realized_margin(
+    delivered: int,
+    refused: int,
+    returned: int,
+    price_eff: float,
+    phi: float,
+    unit_cost: float,
+    ship_cost: float,
+    refusal_cost: float,
+) -> float:
+    """Contribution margin of shipped orders before ad spend.
+
+    In expectation (with no returns) this equals ``m * shipped`` from the
+    plan. Post-delivery returns reverse revenue and product cost; outbound
+    shipping is still paid.
+    """
+    kept = delivered - returned
+    shipped = delivered + refused
+    return kept * (price_eff * (1.0 - phi) - unit_cost) - shipped * ship_cost - refused * refusal_cost
 
 
 def _week_start(base: date, week_idx: int) -> str:
@@ -114,60 +137,108 @@ def simulate_week(
 
     weekly_profit = 0.0
     weekly_cash_in = 0.0
+    weekly_cash_out = 0.0
     total_orders = 0
     total_refused = 0
+    total_unfilled = 0
+
+    # Weekly model: adstock and expected demand are computed once per week.
+    week_model: dict[str, dict[str, Any]] = {}
+    for pid in product_ids:
+        meta = prod_meta[pid]
+        pr = runtime.products[pid]
+        pr.discount = float(discounts.get(pid, pr.discount))
+        base_p = true_params.get(pid, default_true_params()["p1"])
+        p_mod = apply_cause_modifiers(base_p, active_causes, pid, week_idx)
+
+        price_delta = 0.0
+        forced_stockout = False
+        for cause in active_causes:
+            sp = cause.get("sim_params") or {}
+            if sp.get("product_id") not in (None, pid) or not cause_is_active(sp, week_idx):
+                continue
+            price_delta += float(sp.get("price_delta", 0.0))
+            forced_stockout = forced_stockout or bool(sp.get("core_stockout", False))
+        pr.price = meta["price"] + price_delta
+        if pr.price <= 0:
+            pr.price = meta["price"]
+
+        core_sizes = list(meta.get("core_sizes", []))
+        blocked_sizes = set(core_sizes) if forced_stockout else set()
+        for size in blocked_sizes:
+            pr.inventory[size] = 0
+        if config.replenish_inventory:
+            # Units in transit back to stock count toward the target.
+            in_transit: dict[str, int] = defaultdict(int)
+            for queue in (runtime.refused_returns, runtime.post_delivery_returns):
+                for _, q_pid, q_size in queue:
+                    if q_pid == pid:
+                        in_transit[q_size] += 1
+            for size, target in pr.target_inventory.items():
+                if size in blocked_sizes:
+                    continue
+                need = target - pr.inventory.get(size, 0) - in_transit[size]
+                if need > 0:
+                    pr.inventory[size] = pr.inventory.get(size, 0) + need
+                    weekly_cash_out += need * meta["unit_cost"]
+
+        x_week = x_by_product.get(pid, 0.0)
+        lam = min(max(float(p_mod.get("lam", 0.3)), 0.0), 0.95)
+        if pr.adstock_initialized or pr.adstock > 0:
+            pr.adstock = x_week + lam * pr.adstock
+        else:
+            # The store is already advertising: start at steady state.
+            pr.adstock = x_week / (1.0 - lam)
+        pr.adstock_initialized = True
+
+        eps = float(p_mod.get("eps", 1.3))
+        g = discount_multiplier(pr.discount, eps, config.g_max)
+        if price_delta:
+            g *= min((pr.price / meta["price"]) ** (-eps), config.g_max)
+        funnel_mult = float(p_mod.get("ctr_mult", 1.0)) * float(p_mod.get("cvr_mult", 1.0))
+        demand_week = saturating_demand(
+            float(p_mod.get("b", 8.0)),
+            float(p_mod.get("a", 70.0)) * funnel_mult,
+            float(p_mod.get("kappa", 6000.0)),
+            pr.adstock,
+            g,
+        ) * weekly_change_penalty
+        r_t = refusal_rate(
+            float(p_mod.get("r0", 0.14)),
+            float(p_mod.get("rho", 0.10)),
+            float(p_mod.get("kappa_r", 5000.0)),
+            x_week,
+        )
+        week_model[pid] = {
+            "x_day": x_week / config.days_per_week,
+            "demand_day": demand_week / config.days_per_week,
+            "r": min(max(r_t, 0.0), 1.0),
+            "ctr_mult": float(p_mod.get("ctr_mult", 1.0)),
+            "blocked": blocked_sizes,
+        }
+
+    runtime.cash -= weekly_cash_out
 
     for day in range(config.days_per_week):
         rng = crn.stream("day", week_idx, day)
         for pid in product_ids:
             meta = prod_meta[pid]
             pr = runtime.products[pid]
-            pr.discount = float(discounts.get(pid, pr.discount))
-            base_p = true_params.get(pid, default_true_params()["p1"])
-            p_mod = apply_cause_modifiers(base_p, active_causes, pid, week_idx)
-            for cause in active_causes:
-                sp = cause.get("sim_params") or {}
-                if sp.get("product_id") == pid and "price_delta" in sp:
-                    start = int(sp.get("start_week", 0))
-                    end = sp.get("end_week")
-                    if week_idx >= start and (end is None or week_idx <= int(end)):
-                        pr.price = meta["price"] + float(sp["price_delta"])
-                    else:
-                        pr.price = meta["price"]
-                else:
-                    pr.price = meta["price"]
-            if pr.price <= 0:
-                pr.price = meta["price"]
+            model = week_model[pid]
+            core_sizes = meta.get("core_sizes", [])
 
-            # x_by_product is weekly spend. Convert it once to daily spend for
-            # daily impressions/adstock/profit; demand and conversion signals
-            # below are already daily, so do NOT divide orders_float by 7 again.
-            x_tilde = x_by_product.get(pid, 0.0) / config.days_per_week
-            lam = float(p_mod.get("lam", 0.5))
-            pr.adstock = x_tilde + lam * pr.adstock
-
-            g = discount_multiplier(pr.discount, float(p_mod.get("eps", 1.3)), config.g_max)
-            demand = saturating_demand(
-                float(p_mod.get("b", 3)),
-                float(p_mod.get("a", 10)),
-                float(p_mod.get("kappa", 800)),
-                pr.adstock,
-                g,
-            )
-            demand *= weekly_change_penalty
-            core_oos = any(
-                pr.inventory.get(size, 0) <= 0 for size in meta.get("core_sizes", [])
-            )
+            x_day = model["x_day"]
+            demand = model["demand_day"]
+            r_t = model["r"]
+            for size in model["blocked"]:
+                pr.inventory[size] = 0
+            core_oos = any(pr.inventory.get(size, 0) <= 0 for size in core_sizes)
             if core_oos:
                 demand *= 1.0 - config.size_stockout_penalty
 
-            ctr_mult = float(p_mod.get("ctr_mult", 1.0))
-            cvr_mult = float(p_mod.get("cvr_mult", 1.0))
-            imp = max(x_tilde / max(config.impression_cpm_egp / 1000.0, 1e-6), 0.0)
-            clicks = imp * config.ctr * ctr_mult
-            conv_signal = clicks * config.cvr_base * cvr_mult
-            orders_float = max(0.1 * demand + 0.9 * conv_signal, 0.0)
-            orders = int(rng.poisson(max(orders_float, 0.01)))
+            imp = max(x_day / max(config.impression_cpm_egp / 1000.0, 1e-6), 0.0)
+            clicks = imp * config.ctr * model["ctr_mult"]
+            demand_orders = int(rng.poisson(max(demand, 0.0)))
 
             weights = meta["size_weights"]
             sizes = list(weights.keys())
@@ -179,48 +250,46 @@ def simulate_week(
             refused = 0
             returned = 0
             revenue = 0.0
+            p_eff = pr.price * (1.0 - pr.discount)
+            phi = meta["cod_fee_rate"]
+            c = meta["unit_cost"]
+            h = meta["ship_cost"]
+            k = meta["refusal_cost"]
 
-            r_t = refusal_rate(
-                float(p_mod.get("r0", 0.12)),
-                float(p_mod.get("rho", 0.15)),
-                float(p_mod.get("kappa_r", 1000)),
-                x_tilde * config.days_per_week,
-            )
-
-            for _ in range(orders):
+            for _ in range(demand_orders):
                 sz = rng.choice(sizes, p=w)
                 if pr.inventory.get(sz, 0) <= 0:
-                    if core_oos and sz in meta.get("core_sizes", []):
+                    if core_oos and sz in core_sizes:
                         continue
                     alt = next((s for s in sizes if pr.inventory.get(s, 0) > 0), None)
                     if alt is None:
                         continue
                     sz = alt
-                pr.inventory[sz] = max(pr.inventory[sz] - 1, 0)
+                pr.inventory[sz] -= 1
                 size_sales[sz] += 1
                 if rng.random() < r_t:
                     refused += 1
-                    runtime.refused_returns.append((config.refusal_return_lag_days, pid, sz))
+                    if sz not in model["blocked"]:
+                        runtime.refused_returns.append((config.refusal_return_lag_days, pid, sz))
                 else:
                     delivered += 1
-                    price_net = pr.price * (1.0 - pr.discount)
-                    revenue += price_net
-                    cash_amt = price_net * (1.0 - meta["cod_fee_rate"])
-                    runtime.pending_cash.append((config.courier_settlement_lag_days, cash_amt))
-                    if rng.random() < 0.04:
+                    if rng.random() < config.post_delivery_return_rate:
                         returned += 1
-                        runtime.post_delivery_returns.append((config.return_after_delivery_days, pid, sz))
+                        if sz not in model["blocked"]:
+                            runtime.post_delivery_returns.append((config.return_after_delivery_days, pid, sz))
+                    else:
+                        revenue += p_eff
+                        cash_amt = p_eff * (1.0 - phi)
+                        runtime.pending_cash.append((config.courier_settlement_lag_days, cash_amt))
 
-            phi = meta["cod_fee_rate"]
-            c = meta["unit_cost"]
-            h = meta["ship_cost"]
-            k = meta["refusal_cost"]
-            p_eff = pr.price * (1.0 - pr.discount)
-            margin_unit = (1.0 - r_t) * (p_eff * (1.0 - phi) - c) - h - r_t * k
-            day_profit = margin_unit * delivered - x_tilde
-            weekly_profit += day_profit
-            total_orders += orders
+            shipped = delivered + refused
+            weekly_profit += realized_margin(delivered, refused, returned, p_eff, phi, c, h, k) - x_day
+            day_cash_out = x_day + shipped * h + refused * k
+            runtime.cash -= day_cash_out
+            weekly_cash_out += day_cash_out
+            total_orders += shipped
             total_refused += refused
+            total_unfilled += demand_orders - shipped
 
             ad_set_id = next(
                 (
@@ -247,10 +316,10 @@ def simulate_week(
                     "size_sales": defaultdict(int),
                 }
             row = accum[key]
-            row["spend"] += x_tilde
+            row["spend"] += x_day
             row["impressions"] += int(imp)
             row["clicks"] += int(clicks)
-            row["orders"] += orders
+            row["orders"] += shipped
             row["delivered"] += delivered
             row["refused"] += refused
             row["returned"] += returned
@@ -313,6 +382,11 @@ def simulate_week(
         "cash_collected": weekly_cash_in,
         "spend": sum(spend_by_adset.values()),
         "refusal_rate": (total_refused / total_orders) if total_orders else 0.0,
+        "cash_out": weekly_cash_out,
+        "net_cash_flow": weekly_cash_in - weekly_cash_out,
+        "cash_balance": runtime.cash,
+        "orders": total_orders,
+        "unfilled_demand": total_unfilled,
     }
     return history_rows, kpis, runtime
 
@@ -336,20 +410,17 @@ def run_simulation(
         active_ids = list(active_ids) + list(config.sealed_cause_ids)
     active_causes = [all_causes[cid] for cid in active_ids if cid in all_causes]
 
-    coverage = float(layout["attribution"]["coverage"])
-    for cause in active_causes:
-        sp = cause.get("sim_params") or {}
-        if "coverage_mult" in sp:
-            coverage *= float(sp["coverage_mult"])
+    base_coverage = float(layout["attribution"]["coverage"])
     layout = dict(layout)
     layout["attribution"] = dict(layout["attribution"])
     layout["attribution"]["matrix"] = deepcopy(layout["attribution"]["matrix"])
-    layout["attribution"]["coverage"] = min(max(coverage, 0.0), 1.0)
 
     base_date = date(2025, 1, 6)
     products_rt: dict[str, ProductRuntime] = {}
     for p in layout["products"]:
-        products_rt[p["id"]] = ProductRuntime(inventory=dict(p["sizes"]), price=p["price"])
+        products_rt[p["id"]] = ProductRuntime(
+            inventory=dict(p["sizes"]), price=p["price"], target_inventory=dict(p["sizes"])
+        )
 
     runtime = SimState(
         week_start=base_date,
@@ -362,6 +433,16 @@ def run_simulation(
     decisions: list[dict[str, Any]] = []
 
     for w in range(weeks):
+        # Coverage observed at planning time reflects the latest completed week.
+        coverage = base_coverage
+        for cause in active_causes:
+            sp = cause.get("sim_params") or {}
+            if "coverage_mult" in sp and cause_is_active(sp, max(w - 1, 0)):
+                coverage *= float(sp["coverage_mult"])
+        layout["attribution"] = {
+            **layout["attribution"],
+            "coverage": min(max(coverage, 0.0), 1.0),
+        }
         state_snapshot = build_state_snapshot(layout, history, runtime, w, base_date)
         decision = policy_fn(state_snapshot, w)
         decisions.append(decision)
@@ -396,9 +477,8 @@ def build_state_snapshot(
     base_date: date,
 ) -> dict[str, Any]:
     spend_last: dict[str, float] = defaultdict(float)
-    for row in history:
-        if row["week_start"] == _week_start(base_date, week_idx - 1):
-            spend_last[row["ad_set_id"]] += row["spend"]
+    # History rows are per product, so use the budgets actually applied.
+    spend_last.update(runtime.prev_budgets)
 
     ad_sets = []
     for group in layout["ad_sets"]:

@@ -33,6 +33,12 @@ def causes_by_id(causes: list[dict[str, Any]] | None = None) -> dict[str, dict[s
     return {c["id"]: c for c in items}
 
 
+def cause_is_active(sp: dict[str, Any], week_idx: int) -> bool:
+    """Whether a cause's ``sim_params`` window covers ``week_idx`` (inclusive)."""
+    end = sp.get("end_week")
+    return week_idx >= int(sp.get("start_week", 0)) and (end is None or week_idx <= int(end))
+
+
 def apply_cause_modifiers(
     params: dict[str, float],
     active: list[dict[str, Any]],
