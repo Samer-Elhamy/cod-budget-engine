@@ -8,7 +8,7 @@ from backend.app.api.routes.stores import _creative_context
 from backend.app.models import ClientMessage, Store, Tenant, User, WeeklyPlan
 
 
-def test_creative_context_uses_latest_plan_and_only_approved_constraints() -> None:
+def test_creative_context_uses_latest_plan_and_preserves_constraint_status() -> None:
     engine = create_engine("sqlite://")
     SQLModel.metadata.create_all(engine)
 
@@ -71,8 +71,14 @@ def test_creative_context_uses_latest_plan_and_only_approved_constraints() -> No
     assert context["customer_constraints"] == [
         {
             "message_id": str(approved.id),
+            "status": "approved",
             "constraints": {"no_discount_products": ["product-2"]},
-        }
+        },
+        {
+            "message_id": str(pending.id),
+            "status": "pending_approval",
+            "constraints": {"max_discount": 0.3},
+        },
     ]
 
 
