@@ -93,8 +93,20 @@ function AskPage() {
             <CardContent className="space-y-3">
               {answer.agent_trace.map((step) => (
                 <div key={step.step} className="flex gap-3 border-s-2 border-teal-600 ps-3 text-sm">
-                  <h3 dir="ltr">{step.agent} ({step.role}) — {t("ask.step")} {step.step}</h3>
-                  <p>{step.content_summary}</p>
+                  <h3 dir="ltr">
+                    {step.agent} ({language === "ar" ? step.role : ({
+                      "منسق": "Coordinator",
+                      "محلل": "Analyst",
+                      "ناقد": "Critic",
+                      "تشخيص": "Diagnosis",
+                      "إبداع": "Creative",
+                    } as Record<string, string>)[step.role] ?? step.role}) — {t("ask.step")} {step.step}
+                  </h3>
+                  {language === "ar" ? (
+                    <p>{step.content_summary}</p>
+                  ) : (
+                    <p>Agent execution details are recorded in the trace.</p>
+                  )}
                   <p className="text-muted-foreground" dir="ltr">
                     {step.model} · {step.tokens_in}/{step.tokens_out} tok
                     {step.cached ? ` · ${t("ask.cached")}` : ""}
