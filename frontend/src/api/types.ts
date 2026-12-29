@@ -44,6 +44,8 @@ export type UploadKind =
   | "inventory"
   | "ad_spend"
   | "shipments"
+  | "products"
+  | "google_ads"
   | "meta_report"
   | "tiktok_report"
 
