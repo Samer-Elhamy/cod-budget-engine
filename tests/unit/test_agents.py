@@ -107,3 +107,53 @@ def test_invalid_core_plan_is_not_forwarded_to_llm_gateway(monkeypatch):
     assert "plan_week_blocked" in serialized
     assert "'plan_week':" not in serialized
     assert "999999" not in serialized
+
+
+def test_creative_forwards_confirmed_discounts_and_customer_constraints(monkeypatch):
+    import agents
+
+    captured = {}
+
+    def fake_run_agent_step(role, user_content, state, tool_results, tenant_id, prompt_file):
+        captured["role"] = role
+        captured["tool_results"] = tool_results
+        return {"angles": ["زاوية متوافقة"], "offers": []}, {
+            "cost_usd": 0.0, "tokens_in": 0, "tokens_out": 0,
+            "cached": False, "model": "test",
+        }
+
+    monkeypatch.setattr(agents, "run_agent_step", fake_run_agent_step)
+    discounts = [{"product_id": "p-1", "discount": 0.1, "reason_ar": "خصم معتمد"}]
+    constraints = [{"message_id": "m-1", "constraints": {"no_discount_products": ["p-2"]}}]
+
+    result = agents.creative(
+        "اكتب زاوية إعلانية",
+        {"store_id": "store-1"},
+        tenant_id="tenant-1",
+        selected_discounts=discounts,
+        customer_constraints=constraints,
+    )
+
+    assert captured["role"] == "creative"
+    assert captured["tool_results"][0]["selected_discounts"] == discounts
+    assert captured["tool_results"][0]["customer_constraints"] == constraints
+    assert result["angles"] == ["زاوية متوافقة"]
+
+
+def test_creative_uses_empty_context_without_inventing_data(monkeypatch):
+    import agents
+
+    captured = {}
+
+    def fake_run_agent_step(role, user_content, state, tool_results, tenant_id, prompt_file):
+        captured["tool_results"] = tool_results
+        return {"angles": [], "offers": []}, {
+            "cost_usd": 0.0, "tokens_in": 0, "tokens_out": 0,
+            "cached": False, "model": "test",
+        }
+
+    monkeypatch.setattr(agents, "run_agent_step", fake_run_agent_step)
+    agents.creative("اكتب زاوية", {}, tenant_id="tenant-1")
+
+    assert captured["tool_results"][0]["selected_discounts"] == []
+    assert captured["tool_results"][0]["customer_constraints"] == []

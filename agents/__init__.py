@@ -81,11 +81,25 @@ def creative(
     brief: str,
     state: dict,
     tenant_id: str | None = None,
+    selected_discounts: list[dict] | None = None,
+    customer_constraints: list[dict] | None = None,
 ) -> dict:
     g = guard.check(brief)
     if not g["safe"]:
         return {"angles": [], "offers": [], "trace": [], "cost": 0.0, "blocked": True}
-    tool_results: list[dict] = []
+    tool_results: list[dict] = [
+        {
+            "source": "persisted_store_context",
+            "selected_discounts": selected_discounts or [],
+            "customer_constraints": customer_constraints or [],
+            "instruction": (
+                "Use only supplied discounts. Treat customer constraints as binding only "
+                "when their status is approved; pending or rejected constraints are context, "
+                "not active restrictions. Do not invent missing values. Empty arrays mean "
+                "there is no confirmed data for that category."
+            ),
+        }
+    ]
     out, trace = run_agent_step(
         "creative",
         brief,

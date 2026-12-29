@@ -26,6 +26,7 @@ from backend.app.models import (
     RecommendationStatus,
     StoreDataSnapshot,
     StoreStateCache,
+    WeeklyPlan,
     UserRole,
 )
 from backend.app.services import access, dashboard, ingest, plans, reports
@@ -101,6 +102,46 @@ class MessageBody(BaseModel):
 class AskBody(BaseModel):
     question: str = Field(min_length=3, max_length=2000)
     kind: Literal["diagnosis", "creative"] = "diagnosis"
+
+
+def _creative_context(session: SessionDep, store: Any) -> dict[str, Any]:
+    """Return persisted plan discounts and customer constraints with their approval states."""
+    plan = session.exec(
+        select(WeeklyPlan)
+        .where(
+            WeeklyPlan.tenant_id == store.tenant_id,
+            WeeklyPlan.store_id == store.id,
+        )
+        .order_by(WeeklyPlan.created_at.desc())
+    ).first()
+    decision = (plan.decision or {}) if plan else {}
+    selected_discounts = [
+        dict(item) for item in (decision.get("discounts") or [])
+        if isinstance(item, dict) and item.get("product_id") is not None
+    ]
+
+    customer_messages = session.exec(
+        select(ClientMessage)
+        .where(
+            ClientMessage.tenant_id == store.tenant_id,
+            ClientMessage.store_id == store.id,
+        )
+        .order_by(ClientMessage.created_at.desc())
+    ).all()
+    customer_constraints = [
+        {
+            "message_id": str(message.id),
+            "status": message.status,
+            "constraints": dict(message.constraints or {}),
+        }
+        for message in customer_messages
+        if isinstance(message.constraints, dict) and message.constraints
+    ]
+    return {
+        "selected_discounts": selected_discounts,
+        "customer_constraints": customer_constraints,
+        "plan_week_start": plan.week_start if plan else None,
+    }
 
 
 class RecNote(BaseModel):
@@ -436,7 +477,14 @@ def ask_store(
         safe_question = scrub_text(body.question)
         state = build_store_state(session, store)
         if body.kind == "creative":
-            result = creative(safe_question, state, tenant_id=str(store.tenant_id))
+            creative_context = _creative_context(session, store)
+            result = creative(
+                safe_question,
+                state,
+                tenant_id=str(store.tenant_id),
+                selected_discounts=creative_context["selected_discounts"],
+                customer_constraints=creative_context["customer_constraints"],
+            )
             if result.get("blocked"):
                 raise HTTPException(status_code=400, detail="تم حظر الطلب بواسطة فحص الأمان.")
             trace = _trace_for_frontend(result.get("trace") or [])
