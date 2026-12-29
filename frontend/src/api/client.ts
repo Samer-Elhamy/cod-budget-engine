@@ -206,8 +206,9 @@ export const api = {
     storeId: string,
     month: string,
     format: "html" | "pdf",
+    language: "ar" | "en" = "en",
   ): string {
-    return `${baseUrl()}${API_PREFIX}/stores/${storeId}/reports/monthly?month=${encodeURIComponent(month)}&format=${format}`
+    return `${baseUrl()}${API_PREFIX}/stores/${storeId}/reports/monthly?month=${encodeURIComponent(month)}&format=${format}&language=${language}`
   },
 
   async getSystemStatus(): Promise<SystemComponent[]> {
