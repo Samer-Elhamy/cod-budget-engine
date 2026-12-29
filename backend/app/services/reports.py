@@ -230,9 +230,10 @@ def monthly_report(
             "rows": rows,
         }
         html = MONTHLY_TEMPLATE.render(**context)
+    language_suffix = "" if language == "ar" else "-en"
     if fmt == "html":
-        return html.encode("utf-8"), "text/html; charset=utf-8", f"report-{month}-{language}.html"
-    return _html_to_pdf(html), "application/pdf", f"report-{month}-{language}.pdf"
+        return html.encode("utf-8"), "text/html; charset=utf-8", f"report-{month}{language_suffix}.html"
+    return _html_to_pdf(html), "application/pdf", f"report-{month}{language_suffix}.pdf"
 
 
 def _profit_after_refusal(
