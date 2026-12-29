@@ -1,10 +1,16 @@
-"""D0 rule-based diagnosis (zero LLM tokens)."""
+"""D0 rule-based diagnosis (zero LLM tokens).
+
+D0 detects observable metric symptoms. It does not claim to identify the
+underlying simulator/root cause.
+"""
 
 from __future__ import annotations
 
 from typing import Any
 
 from agents.tools.or_tools import metrics_summary
+
+D0_LABEL_LEVEL = "symptom"
 
 CAUSE_EVIDENCE_EN = {
     "reject_rate_up": "The delivery refusal rate is elevated compared with the baseline.",
@@ -50,13 +56,30 @@ def diagnose(question: str, state: dict[str, Any]) -> dict[str, Any]:
     summary = metrics_summary(state)
     hits: list[dict[str, Any]] = []
     for fn in (_rule_reject, _rule_profit_drop, _rule_spend, _rule_cash):
-        r = fn(summary)
-        if r:
-            cid, prob, ev = r
-            hits.append({"cause_id": cid, "prob": round(prob, 3), "evidence_ar": ev, "evidence_en": CAUSE_EVIDENCE_EN.get(cid, CAUSE_EVIDENCE_EN["unknown"])})
-    hits.sort(key=lambda x: -x["prob"])
+        result = fn(summary)
+        if result:
+            symptom_id, probability, evidence_ar = result
+            hits.append(
+                {
+                    "cause_id": symptom_id,
+                    "label_level": D0_LABEL_LEVEL,
+                    "prob": round(probability, 3),
+                    "evidence_ar": evidence_ar,
+                    "evidence_en": CAUSE_EVIDENCE_EN.get(symptom_id, CAUSE_EVIDENCE_EN["unknown"]),
+                }
+            )
+    hits.sort(key=lambda item: (-item["prob"], item["cause_id"]))
     if not hits:
-        hits = [{"cause_id": "unknown", "prob": 0.4, "evidence_ar": "لا إشارة قوية في القواعد؛ راجع البيانات", "evidence_en": CAUSE_EVIDENCE_EN["unknown"]}]
+        hits = [
+            {
+                "cause_id": "unknown",
+                "label_level": D0_LABEL_LEVEL,
+                "prob": 0.4,
+                "evidence_ar": "لا إشارة قوية في القواعد؛ راجع البيانات",
+                "evidence_en": CAUSE_EVIDENCE_EN["unknown"],
+            }
+        ]
+
     rec = "راجع مؤشرات الأسبوع وطبّق خطة المحرك بعد التحقق من القيود."
     rec_en = "Review the weekly metrics and apply the engine plan only after validating all constraints."
     if hits[0]["cause_id"] == "reject_rate_up":
@@ -64,6 +87,7 @@ def diagnose(question: str, state: dict[str, Any]) -> dict[str, Any]:
         rec_en = "Reduce spend on ad sets with high refusal rates, then review the creative and available sizes."
     return {
         "causes_ranked": hits[:5],
+        "diagnosis_level": D0_LABEL_LEVEL,
         "recommendation_ar": rec,
         "recommendation_en": rec_en,
         "numbers_from_code": summary,
