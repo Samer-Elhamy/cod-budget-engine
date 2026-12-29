@@ -19,16 +19,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { useLanguage } from "@/i18n/LanguageProvider"
 import { toast } from "sonner"
-
-const KINDS: { id: UploadKind; label: string }[] = [
-  { id: "orders", label: "طلبات" },
-  { id: "inventory", label: "مخزون" },
-  { id: "ad_spend", label: "صرف إعلانات" },
-  { id: "shipments", label: "شحنات" },
-  { id: "meta_report", label: "تقرير ميتا" },
-  { id: "tiktok_report", label: "تقرير تيك توك" },
-]
 
 const TEMPLATES: Record<UploadKind, string> = {
   orders: "order_id,sku,size,qty,phone,status\n",
@@ -45,99 +37,92 @@ export const Route = createFileRoute("/app/stores/$storeId/upload")({
 
 function UploadPage() {
   const { storeId } = Route.useParams()
+  const { t, direction } = useLanguage()
   const [kind, setKind] = useState<UploadKind>("orders")
   const [file, setFile] = useState<File | null>(null)
   const [result, setResult] = useState<UploadResult | null>(null)
+  const kinds: { id: UploadKind; label: string }[] = [
+    { id: "orders", label: t("upload.orders") },
+    { id: "inventory", label: t("upload.inventory") },
+    { id: "ad_spend", label: t("upload.adSpend") },
+    { id: "shipments", label: t("upload.shipments") },
+    { id: "meta_report", label: t("upload.meta") },
+    { id: "tiktok_report", label: t("upload.tiktok") },
+  ]
 
   const mutation = useMutation({
     mutationFn: () => {
-      if (!file) throw new Error("اختر ملفًا")
+      if (!file) throw new Error(t("upload.pickFile"))
       return api.uploadCsv(storeId, kind, file)
     },
-    onSuccess: (res) => {
-      setResult(res)
-      toast[res.ok ? "success" : "error"](
-        res.ok ? `تم استيراد ${res.rows} صفًا` : "فشل التحقق من الملف",
+    onSuccess: (response) => {
+      setResult(response)
+      toast[response.ok ? "success" : "error"](
+        response.ok
+          ? t("upload.importedRows", { count: response.rows })
+          : t("upload.validationFailed"),
       )
     },
-    onError: (e: Error) => toast.error(e.message),
+    onError: (error: Error) => toast.error(error.message),
   })
 
   const downloadTemplate = () => {
     const blob = new Blob([TEMPLATES[kind]], { type: "text/csv;charset=utf-8" })
-    const a = document.createElement("a")
-    a.href = URL.createObjectURL(blob)
-    a.download = `template-${kind}.csv`
-    a.click()
-    URL.revokeObjectURL(a.href)
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement("a")
+    anchor.href = url
+    anchor.download = `template-${kind}.csv`
+    anchor.click()
+    URL.revokeObjectURL(url)
   }
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-bold">رفع البيانات</h1>
+    <div className="space-y-6" dir={direction}>
+      <h1 className="text-2xl font-bold">{t("upload.title")}</h1>
       <Card>
-        <CardHeader>
-          <CardTitle>ملف CSV</CardTitle>
-        </CardHeader>
+        <CardHeader><CardTitle>{t("upload.csvFile")}</CardTitle></CardHeader>
         <CardContent className="space-y-4">
-          <Select value={kind} onValueChange={(v) => setKind(v as UploadKind)}>
-            <SelectTrigger data-testid="upload-kind">
-              <SelectValue />
-            </SelectTrigger>
+          <Select value={kind} onValueChange={(value) => setKind(value as UploadKind)}>
+            <SelectTrigger data-testid="upload-kind"><SelectValue /></SelectTrigger>
             <SelectContent>
-              {KINDS.map((k) => (
-                <SelectItem key={k.id} value={k.id}>
-                  {k.label}
-                </SelectItem>
+              {kinds.map((item) => (
+                <SelectItem key={item.id} value={item.id}>{item.label}</SelectItem>
               ))}
             </SelectContent>
           </Select>
-          <MotionlessRow>
-            <Button type="button" variant="outline" onClick={downloadTemplate}>
-              تنزيل قالب
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="button" variant="outline" onClick={downloadTemplate}>{t("upload.downloadTemplate")}</Button>
+            <input data-testid="csv-file" type="file" accept=".csv" onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
+            <Button data-testid="upload-submit" disabled={!file || mutation.isPending} onClick={() => mutation.mutate()}>
+              {t("upload.submit")}
             </Button>
-            <input
-              data-testid="csv-file"
-              type="file"
-              accept=".csv"
-              onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-            />
-            <Button
-              data-testid="upload-submit"
-              disabled={!file || mutation.isPending}
-              onClick={() => mutation.mutate()}
-            >
-              رفع وتحقق
-            </Button>
-          </MotionlessRow>
+          </div>
         </CardContent>
       </Card>
 
       {result && (
         <Card>
           <CardHeader>
-            <CardTitle>
-              تقرير التحقق — {result.ok ? "ناجح" : "أخطاء"}
-            </CardTitle>
+            <CardTitle>{t("upload.validationReport")} — {result.ok ? t("common.success") : t("common.errors")}</CardTitle>
           </CardHeader>
           <CardContent>
             {result.errors.length === 0 ? (
-              <p className="text-emerald-700">لا أخطاء</p>
+              <p className="text-emerald-700">{t("common.noErrors")}</p>
             ) : (
               <Table>
                 <TableHeader>
                   <TableRow>
-                    <TableHead>صف</TableHead>
-                    <TableHead>عمود</TableHead>
-                    <TableHead>الرسالة</TableHead>
+                    <TableHead>{t("common.row")}</TableHead>
+                    <TableHead>{t("common.column")}</TableHead>
+                    <TableHead>{t("common.message")}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {result.errors.map((err, i) => (
-                    <TableRow key={i}>
-                      <TableCell>{err.row}</TableCell>
-                      <TableCell dir="ltr">{err.column}</TableCell>
-                      <TableCell>{err.message_ar}</TableCell>
+                  {result.errors.map((error, index) => (
+                    <TableRow key={index}>
+                      <TableCell>{error.row}</TableCell>
+                      <TableCell dir="ltr">{error.column}</TableCell>
+                      <TableCell>{error.message_ar}</TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -147,11 +132,5 @@ function UploadPage() {
         </Card>
       )}
     </div>
-  )
-}
-
-function MotionlessRow({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex flex-wrap items-center gap-3">{children}</div>
   )
 }
