@@ -1,27 +1,20 @@
 import { Link } from "@tanstack/react-router"
 import { Button } from "@/components/ui/button"
+import { useLanguage } from "@/i18n/LanguageProvider"
+import { LanguageSwitcher } from "@/components/Common/LanguageSwitcher"
 
 const ErrorComponent = () => {
-  return (
-    <div
-      className="flex min-h-screen items-center justify-center flex-col p-4"
-      data-testid="error-component"
-    >
-      <div className="flex items-center z-10">
-        <div className="flex flex-col ml-4 items-center justify-center p-4">
-          <span className="text-6xl md:text-8xl font-bold leading-none mb-4">
-            Error
-          </span>
-          <span className="text-2xl font-bold mb-2">Oops!</span>
-        </div>
-      </div>
+  const { t, direction } = useLanguage()
 
-      <p className="text-lg text-muted-foreground mb-4 text-center z-10">
-        Something went wrong. Please try again.
-      </p>
-      <Link to="/">
-        <Button>Go Home</Button>
-      </Link>
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center p-4" data-testid="error-component" dir={direction}>
+      <div className="mb-4 flex items-center gap-3">
+        <span className="mb-4 text-6xl font-bold leading-none md:text-8xl">!</span>
+        <LanguageSwitcher />
+      </div>
+      <h1 className="mb-2 text-2xl font-bold">{t("error.title")}</h1>
+      <p className="z-10 mb-4 text-center text-lg text-muted-foreground">{t("error.body")}</p>
+      <Link to="/"><Button>{t("error.home")}</Button></Link>
     </div>
   )
 }
