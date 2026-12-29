@@ -8,15 +8,18 @@ The Render Blueprint is `deploy/render.yaml`. When creating the Blueprint in Ren
 
 It provisions:
 - `cod-budget-api` — FastAPI web service, with `/api/v1/health` health checks.
-- `cod-budget-worker` — Celery worker that consumes queued connector and background tasks.\n- `cod-budget-beat` — single-instance Celery Beat scheduler for the configured weekly planning schedule.
+- `cod-budget-worker` — Celery worker that consumes queued connector and background tasks.
+- `cod-budget-beat` — single-instance Celery Beat scheduler for the configured weekly planning schedule.
 - `cod-budget-redis` — private Key Value (Redis) service.
 - `cod-budget-db` — PostgreSQL database.
 
 The API, worker, and Beat scheduler receive one `REDIS_URL` connection string from the same private Redis service. Backend settings derive Celery broker database `/0` and result-backend database `/1` from that URL, matching the local Docker Compose layout. The worker and Beat scheduler inherit the API's generated production secrets and required account-password settings so their production configuration validates consistently. Keep exactly one Beat instance to avoid duplicate periodic task dispatch.
 
-Both Render application services deploy from `main` only after GitHub checks pass (`autoDeployTrigger: checksPass`). Confirm the Render Blueprint is connected to this repository and that its selected path is `deploy/render.yaml`.
+The API, worker, and Beat services deploy from `main` only after GitHub checks pass (`autoDeployTrigger: checksPass`). Confirm the Render Blueprint is connected to this repository and that its selected path is `deploy/render.yaml`.
 
-Set `CORS_ORIGINS` on the Render API service to the exact public Netlify site origin, for example `https://your-site.netlify.app`. Add any production custom domain as another comma-separated origin. Do not include API paths.\n\nThe API Blueprint forces `GATEWAY_MODE=real` so missing provider credentials cannot silently switch customer requests to the deterministic fake LLM. Add at least one provider key directly to the Render API service as a secret: `GEMINI_API_KEY` or `GOOGLE_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, or `ANTHROPIC_API_KEY`. The gateway tries its configured model cascade; ensure the selected model has a matching provider credential. Do not put provider keys in Git or in a `VITE_*` variable. LLM requests will fail closed until a valid provider key and compatible model are configured.
+Set `CORS_ORIGINS` on the Render API service to the exact public Netlify site origin, for example `https://your-site.netlify.app`. Add any production custom domain as another comma-separated origin. Do not include API paths.
+
+The API Blueprint forces `GATEWAY_MODE=real` so missing provider credentials cannot silently switch customer requests to the deterministic fake LLM. Add at least one provider key directly to the Render API service as a secret: `GEMINI_API_KEY` or `GOOGLE_API_KEY`, `OPENAI_API_KEY`, `DEEPSEEK_API_KEY`, or `ANTHROPIC_API_KEY`. The gateway tries its configured model cascade; ensure the selected model has a matching provider credential. Do not put provider keys in Git or in a `VITE_*` variable. LLM requests will fail closed until a valid provider key and compatible model are configured.
 
 ## Netlify frontend
 
@@ -32,7 +35,9 @@ In Netlify Production build environment variables, set:
 
 `VITE_API_URL` is embedded into the built frontend. It is a public endpoint, not a secret. Never put credentials or private keys in a `VITE_*` variable.
 
-The Netlify site origin must also be present in the Render API's `CORS_ORIGINS` setting. A correct API URL without matching CORS configuration will still fail in the browser.\n\nE-commerce and data-source connectors (WooCommerce, Shopify, EasyOrders, Bosta, and CSV/report imports) use per-store credentials configured from the application. The backend encrypts connector credentials before persisting them; configure and test each connector from its store settings after deployment. Meta, Google Ads, and TikTok CSV/report flows are upload-based where the connector does not support direct sync.
+The Netlify site origin must also be present in the Render API's `CORS_ORIGINS` setting. A correct API URL without matching CORS configuration will still fail in the browser.
+
+E-commerce and data-source connectors (WooCommerce, Shopify, EasyOrders, Bosta, and CSV/report imports) use per-store credentials configured from the application. The backend encrypts connector credentials before persisting them; configure and test each connector from its store settings after deployment. Meta, Google Ads, and TikTok CSV/report flows are upload-based where the connector does not support direct sync.
 
 ## Production smoke checks
 
