@@ -55,14 +55,16 @@ CSV / Sheets / WooCommerce / EasyOrders / Shopify / Bosta / تقارير Meta و
 
 المتطلبات: Python 3.12، و[uv](https://docs.astral.sh/uv/)، وNode 24. Docker غير مطلوب للتجربة الأولى، لكنه مطلوب لتشغيل Postgres وRedis معًا.
 
+شغّل الـ Backend أولًا على المنفذ 8000:
+
 ```powershell
 uv venv --python 3.12 .venv
 uv sync
-.\.venv\Scripts\python -m backend.app.seed
-.\.venv\Scripts\python -m uvicorn backend.app.main:app --reload --port 8000
+.\\.venv\\Scripts\\python -m backend.app.seed
+.\\.venv\\Scripts\\python -m uvicorn backend.app.main:app --reload --port 8000
 ```
 
-في نافذة ثانية:
+ثم شغّل الواجهة في نافذة ثانية:
 
 ```powershell
 cd frontend
@@ -70,9 +72,11 @@ npm install
 npm run dev
 ```
 
-انسخ `.env.example` إلى `.env` قبل التشغيل. قيم الملف أمثلة للتجربة فقط. لا تضع بيانات عملاء حقيقيين على بيئة العرض.
+الواجهة تستخدم Vite proxy تلقائيًا لتوجيه `/api/*` و`/static/*` إلى `http://127.0.0.1:8000`. لو الـ Backend على عنوان آخر، اضبط `VITE_DEV_API_PROXY_TARGET` في بيئة تشغيل Vite.
 
-حسابات التجربة مكتوبة في `.env.example`.
+في Netlify، اضبط `VITE_API_URL` في Site configuration → Environment variables ليكون عنوان خدمة FastAPI المنشورة، مثل عنوان خدمة Render الفعلي. لا تضع عنوانًا تجريبيًا. بناء Production سيفشل برسالة واضحة إذا لم يُضبط المتغير. Deploy Previews تستخدم بيانات MSW التجريبية فقط.
+
+انسخ `.env.example` إلى `.env` قبل تشغيل الـ Backend. قيم الملف أمثلة للتجربة فقط. لا تضع بيانات عملاء حقيقيين على بيئة العرض. حسابات التجربة مكتوبة في `.env.example`.
 
 ## ما يعمل الآن وما لا يعمل
 
