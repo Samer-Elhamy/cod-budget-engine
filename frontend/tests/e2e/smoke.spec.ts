@@ -24,7 +24,6 @@ test("production frontend loads and can call the Render API health endpoint", as
           const payload = (await healthResponse.json()) as { status?: string }
           return payload.status === "ok"
         } catch {
-          // Includes DNS/TLS/network errors and browser-enforced CORS failures.
           return false
         }
       }, apiBaseUrl),

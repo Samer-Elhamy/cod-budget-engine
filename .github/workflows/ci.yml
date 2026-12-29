@@ -74,6 +74,8 @@ jobs:
           VITE_MOCK: "0"
           VITE_API_URL: "https://api.example.invalid"
       - run: bun run typecheck
+      - name: Validate Playwright smoke configuration
+        run: bunx playwright test -c playwright.smoke.config.ts --list
 
   prompt-freeze-cross-platform:
     name: Prompt freeze (${{ matrix.os }})
