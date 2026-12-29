@@ -101,7 +101,7 @@ def localize_plan(decision: dict[str, Any]) -> dict[str, Any]:
     for discount in localized.get("discounts") or []:
         value = float(discount.get("discount") or 0)
         discount["reason_en"] = (
-            f"A {value:.0%} discount is included in the approved weekly plan."
+            f"A {value:.0%} discount is recommended for this product in the weekly plan."
             if value > 0
             else "No discount is recommended for this product."
         )
