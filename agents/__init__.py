@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from agents import guard, trigger
+from agents import constraint_checks, creative_checks, guard, trigger
 from agents.team import run_team
 from agents.roles.base import run_agent_step
 from gateway.client import CompletionRequest, get_gateway, parse_json_content
@@ -72,6 +72,13 @@ def translate_constraints(
         parsed = parse_json_content(cleaned) or {}
     if not isinstance(parsed, dict):
         parsed = {}
+    validation = constraint_checks.validate_constraints(parsed, state)
+    if not validation["passed"]:
+        reasons = "; ".join(
+            f"{v.get('code', 'INVALID')}: {v.get('message_ar', '')}"
+            for v in validation["violations"]
+        )
+        raise ValueError(f"Constraints rejected: {reasons}")
     if validate_contract:
         validate_contract("constraints", parsed)
     return parsed
@@ -81,11 +88,32 @@ def creative(
     brief: str,
     state: dict,
     tenant_id: str | None = None,
+    *,
+    approved_discounts: list[dict] | None = None,
+    constraints: dict | None = None,
 ) -> dict:
     g = guard.check(brief)
     if not g["safe"]:
         return {"angles": [], "offers": [], "trace": [], "cost": 0.0, "blocked": True}
     tool_results: list[dict] = []
+    if approved_discounts is not None:
+        tool_results.append({"approved_discounts": approved_discounts})
+    if constraints is not None:
+        tool_results.append({"constraints": constraints})
+    if isinstance(state, dict) and isinstance(state.get("products"), list):
+        tool_results.append(
+            {
+                "catalog_products": [
+                    {
+                        "id": p.get("id"),
+                        "name": p.get("name"),
+                        "discount_options": p.get("discount_options", []),
+                    }
+                    for p in state["products"]
+                    if isinstance(p, dict)
+                ]
+            }
+        )
     out, trace = run_agent_step(
         "creative",
         brief,
@@ -94,12 +122,29 @@ def creative(
         tenant_id,
         "creative.txt",
     )
+    validation = creative_checks.validate_creative_output(
+        out,
+        state,
+        approved_discounts=approved_discounts,
+        constraints=constraints,
+    )
+    offer_validation = {
+        "passed": validation["passed"],
+        "violations": validation["violations"],
+        "rejected_offers": validation["rejected_offers"],
+        "catalog_available": validation["catalog_available"],
+        "approved_discounts_available": validation["approved_discounts_available"],
+        "discounts_selected": validation["discounts_selected"],
+    }
+    trace["offer_validation"] = offer_validation
+    angles = out.get("angles") if isinstance(out.get("angles"), list) else []
     return {
-        "angles": out.get("angles", []),
-        "offers": out.get("offers", []),
+        "angles": angles,
+        "offers": validation["valid_offers"],
         "trace": [trace],
         "cost": float(trace.get("cost_usd", 0.0)),
         "blocked": False,
+        "offer_validation": offer_validation,
     }
 
 
