@@ -35,7 +35,7 @@ function AskPage() {
   }, [language, t])
 
   const mutation = useMutation({
-    mutationFn: () => api.ask(storeId, question, kind, language),
+    mutationFn: () => api.ask(storeId, question, kind),
     onSuccess: setAnswer,
   })
 
