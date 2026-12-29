@@ -27,12 +27,12 @@ function ChangelogPage() {
           {data.map((entry) => (
             <Card key={entry.id}>
               <CardHeader className="pb-2">
-                <CardTitle className="text-base">{entry.action_ar}</CardTitle>
+                <CardTitle className="text-base">{language === "ar" ? entry.action_ar : entry.action_en || "Store activity recorded"}</CardTitle>
                 <p className="text-xs text-muted-foreground">
                   {formatDate(entry.at, language)} · <span dir="ltr">{entry.actor}</span>
                 </p>
               </CardHeader>
-              <CardContent><p className="text-sm">{entry.payload_summary_ar}</p></CardContent>
+              <CardContent><p className="text-sm">{language === "ar" ? entry.payload_summary_ar : entry.payload_summary_en || "No additional details are available in English."}</p></CardContent>
             </Card>
           ))}
         </ul>
