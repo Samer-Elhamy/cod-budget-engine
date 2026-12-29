@@ -30,6 +30,7 @@ def ask_team(
             "question": result.get("question", question),
             "causes_ranked": result.get("causes_ranked", []),
             "recommendation_ar": result.get("recommendation_ar", ""),
+            "recommendation_en": result.get("recommendation_en", ""),
             "numbers_from_code": result.get("numbers_from_code") or {},
             "agent_trace": result.get("agent_trace", []),
             "tokens": result.get("tokens", {"in": 0, "out": 0, "cached": 0}),
