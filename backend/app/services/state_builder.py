@@ -250,7 +250,7 @@ def _history_from_payload(
     for item in payload.get("order_items") or []:
         items_by_order.setdefault(str(item.get("order_id")), []).append(item)
 
-    shipment_events: dict[str, list[tuple[str, int, str]]] = {}
+    shipment_events: dict[str, list[tuple[str, int, str, bool]]] = {}
     for index, shipment in enumerate(payload.get("shipments") or []):
         order_id = str(shipment.get("order_id") or "").strip()
         if not order_id:
@@ -262,7 +262,12 @@ def _history_from_payload(
             or ""
         )
         shipment_events.setdefault(order_id, []).append(
-            (stamp, index, str(shipment.get("status") or "").strip().lower())
+            (
+                stamp,
+                index,
+                str(shipment.get("status") or "").strip().lower(),
+                bool(shipment.get("delivered_at")),
+            )
         )
 
     for order in payload.get("orders") or []:
@@ -280,6 +285,19 @@ def _history_from_payload(
             else str(order.get("shipping_status") or order.get("status") or "").strip().lower()
         )
         status = _classify_status(raw_status)
+        delivery_evidence = (
+            bool(order.get("delivered_at"))
+            or _classify_status(order.get("status")) == "delivered"
+            or any(
+                event[3] or _classify_status(event[2]) == "delivered"
+                for event in status_events
+            )
+        )
+        # A generic "returned" carrier state can mean return-to-sender (RTO),
+        # not a post-delivery customer return. Only count it as delivered when
+        # the source also records a delivery event or timestamp.
+        if status == "returned" and not delivery_evidence:
+            status = None
 
         total_qty = sum(max(1, int(item.get("quantity") or 1)) for item in items)
         product_totals: dict[str, dict[str, Any]] = {}
@@ -306,8 +324,7 @@ def _history_from_payload(
             elif status == "refused":
                 bucket["refused"] += 1
             elif status == "returned":
-                # A post-delivery return is still a delivered order; returned
-                # is a subset of delivered in the state/history contract.
+                # A post-delivery return is a delivered order; returned is a subset.
                 bucket["delivered"] += 1
                 bucket["returned"] += 1
             for size, quantity in totals["sizes"].items():
