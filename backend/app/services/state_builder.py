@@ -116,7 +116,7 @@ def _state_from_canonical(store: Store, payload: dict[str, Any], week_start: str
         core_sizes = product.get("core_sizes") or []
         if isinstance(core_sizes, str):
             core_sizes = [value.strip() for value in core_sizes.replace("|", ",").split(",") if value.strip()]
-        size_weights = _derive_size_weights(history, product_id, sizes, core_sizes)
+        size_weights = _derive_size_weights(history, product_id, sizes, core_sizes, before_week=week_start)
         products.append({
             "id": product_id,
             "name": str(product.get("name") or product.get("product_name") or product_id),
@@ -170,6 +170,7 @@ def _derive_size_weights(
     inventory_sizes: dict[str, int],
     core_sizes: list[str],
     max_weeks: int = 8,
+    before_week: str | None = None,
 ) -> dict[str, float]:
     """Estimate size demand mix from recent order items, with a uniform cold-start prior.
 
@@ -180,7 +181,9 @@ def _derive_size_weights(
     observed_weeks = sorted({
         str(row.get("week_start"))
         for row in product_rows
-        if row.get("week_start") and row.get("size_sales")
+        if row.get("week_start")
+        and row.get("size_sales")
+        and (before_week is None or str(row.get("week_start")) < before_week)
     })
     recent_weeks = set(observed_weeks[-max(1, int(max_weeks)):])
 
