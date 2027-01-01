@@ -97,17 +97,15 @@ def _state_from_canonical(store: Store, payload: dict[str, Any], week_start: str
             size_map = inventory_by_product.setdefault(product_id, {})
             size_map[size] = size_map.get(size, 0) + int(float(row.get("quantity") or 0))
 
+    # Build history before products so size demand weights come from sold units,
+    # never from the current inventory mix.
+    history = _history_from_payload(payload, attribution.matrix)
     products: list[dict[str, Any]] = []
     for product in payload.get("products") or []:
         product_id = str(product.get("id") or product.get("product_id") or "").strip()
         if not product_id:
             continue
         sizes = inventory_by_product.get(product_id, {})
-        stock_total = sum(sizes.values())
-        size_weights = {
-            size: (quantity / stock_total if stock_total else 0.0)
-            for size, quantity in sizes.items()
-        }
         required = ("price", "unit_cost", "ship_cost", "refusal_cost", "cod_fee_rate", "stale_value")
         missing = [key for key in required if product.get(key) in (None, "")]
         if missing:
@@ -118,6 +116,7 @@ def _state_from_canonical(store: Store, payload: dict[str, Any], week_start: str
         core_sizes = product.get("core_sizes") or []
         if isinstance(core_sizes, str):
             core_sizes = [value.strip() for value in core_sizes.replace("|", ",").split(",") if value.strip()]
+        size_weights = _derive_size_weights(history, product_id, sizes, core_sizes)
         products.append({
             "id": product_id,
             "name": str(product.get("name") or product.get("product_name") or product_id),
@@ -148,7 +147,7 @@ def _state_from_canonical(store: Store, payload: dict[str, Any], week_start: str
         "currency": store.currency,
         "ad_sets": ad_sets,
         "products": products,
-        "history": _history_from_payload(payload, attribution.matrix),
+        "history": history,
         "attribution": {"matrix": attribution.matrix, "coverage": attribution.coverage},
     }
 
@@ -163,6 +162,54 @@ def _contract_state(state: dict[str, Any]) -> dict[str, Any]:
         attr = cleaned["attribution"]
         cleaned["attribution"] = {key: attr[key] for key in ("matrix", "coverage") if key in attr}
     return cleaned
+
+
+def _derive_size_weights(
+    history: list[dict[str, Any]],
+    product_id: str,
+    inventory_sizes: dict[str, int],
+    core_sizes: list[str],
+    max_weeks: int = 8,
+) -> dict[str, float]:
+    """Estimate size demand mix from recent order items, with a uniform cold-start prior.
+
+    Inventory quantities must not define demand weights: doing so makes the
+    optimizer assume customers buy whichever sizes happen to be in stock.
+    """
+    product_rows = [row for row in history if str(row.get("product_id")) == product_id]
+    observed_weeks = sorted({
+        str(row.get("week_start"))
+        for row in product_rows
+        if row.get("week_start") and row.get("size_sales")
+    })
+    recent_weeks = set(observed_weeks[-max(1, int(max_weeks)):])
+
+    sales_by_size: dict[str, float] = {}
+    for row in product_rows:
+        if str(row.get("week_start")) not in recent_weeks:
+            continue
+        for raw_size, raw_quantity in (row.get("size_sales") or {}).items():
+            size = str(raw_size).strip()
+            if not size or size.casefold() in {"unknown", "none", "null"}:
+                continue
+            quantity = max(0.0, float(raw_quantity or 0))
+            if quantity:
+                sales_by_size[size] = sales_by_size.get(size, 0.0) + quantity
+
+    # Keep unavailable core sizes in the distribution so stockouts remain visible.
+    size_names = sorted(
+        {str(size).strip() for size in inventory_sizes if str(size).strip()}
+        | {str(size).strip() for size in core_sizes if str(size).strip()}
+        | set(sales_by_size)
+    )
+    if not size_names:
+        return {}
+
+    total_sales = sum(sales_by_size.values())
+    if total_sales > 0:
+        return {size: sales_by_size.get(size, 0.0) / total_sales for size in size_names}
+    uniform_weight = 1.0 / len(size_names)
+    return {size: uniform_weight for size in size_names}
 
 
 def _history_from_payload(
@@ -259,6 +306,9 @@ def _history_from_payload(
             elif status == "refused":
                 bucket["refused"] += 1
             elif status == "returned":
+                # A post-delivery return is still a delivered order; returned
+                # is a subset of delivered in the state/history contract.
+                bucket["delivered"] += 1
                 bucket["returned"] += 1
             for size, quantity in totals["sizes"].items():
                 bucket["size_sales"][size] = bucket["size_sales"].get(size, 0) + quantity
