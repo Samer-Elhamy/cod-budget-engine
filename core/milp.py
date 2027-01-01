@@ -191,6 +191,11 @@ def plan_milp(
     if not active:
         return refuse("لا توجد مجموعات إعلانية نشطة.")
 
+    active_ids = {g["id"] for g in active}
+    unknown_pins = sorted(set(pinned) - active_ids)
+    if unknown_pins:
+        return refuse(f"لا يمكن تثبيت ميزانية لمجموعة غير نشطة أو غير موجودة: {', '.join(unknown_pins)}.")
+
     matrix = state["attribution"]["matrix"]
     products = {p["id"]: p for p in state["products"]}
     for g in active:
@@ -219,7 +224,17 @@ def plan_milp(
         lo_c, hi_c = math.ceil(lo * 100 - 1e-6), math.floor(hi * 100 + 1e-6)
         change_bounds.append((lo_c, hi_c))
         if g["id"] in pinned:
-            lo_c = hi_c = round(float(pinned[g["id"]]) * 100)
+            pin_c = round(float(pinned[g["id"]]) * 100)
+            if pin_c < lo_c or pin_c > hi_c:
+                return refuse(
+                    f"الميزانية المثبتة للمجموعة {g['id']} تتجاوز حد التغيير المسموح."
+                )
+            pin_amount = pin_c / 100
+            if min_b is not None and 0 < pin_amount < float(min_b):
+                return refuse(f"الميزانية المثبتة للمجموعة {g['id']} أقل من الحد الأدنى.")
+            if max_b is not None and pin_amount > float(max_b):
+                return refuse(f"الميزانية المثبتة للمجموعة {g['id']} أعلى من الحد الأقصى.")
+            lo_c = hi_c = pin_c
         else:
             if min_b is not None:
                 lo_c = max(lo_c, math.ceil(float(min_b) * 100 - 1e-6))
