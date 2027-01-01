@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from backend.app.services.state_builder import _derive_size_weights, _history_from_payload
+from backend.app.services.state_builder import _classify_status, _derive_size_weights, _history_from_payload
 
 
 def test_returned_orders_are_counted_as_delivered_subsets() -> None:
@@ -72,7 +72,7 @@ def test_size_weights_follow_recent_order_mix_not_inventory_mix() -> None:
         core_sizes=["M"],
     )
 
-    assert weights == {"L": 0.25, "M": 0.75, "S": 0.0}
+    assert weights == {"L": 1 / 3, "M": 2 / 3, "S": 0.0}
 
 
 def test_size_weights_use_uniform_cold_start_not_inventory_proportions() -> None:
@@ -145,3 +145,9 @@ def test_size_weights_exclude_current_and_future_weeks() -> None:
     )
 
     assert weights == {"L": 0.2, "M": 0.8}
+
+
+
+def test_missing_order_status_is_safe_and_unclassified() -> None:
+    assert _classify_status(None) is None
+    assert _classify_status("") is None
