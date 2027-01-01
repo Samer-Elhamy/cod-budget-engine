@@ -120,3 +120,28 @@ def test_return_to_sender_without_delivery_evidence_is_not_a_post_delivery_retur
     assert len(history) == 1
     assert history[0]["delivered"] == 0
     assert history[0]["returned"] == 0
+
+
+def test_size_weights_exclude_current_and_future_weeks() -> None:
+    history = [
+        {
+            "week_start": "2026-12-07",
+            "product_id": "P-1",
+            "size_sales": {"M": 8, "L": 2},
+        },
+        {
+            "week_start": "2026-12-14",
+            "product_id": "P-1",
+            "size_sales": {"M": 1, "L": 9},
+        },
+    ]
+
+    weights = _derive_size_weights(
+        history,
+        "P-1",
+        inventory_sizes={"M": 20, "L": 20},
+        core_sizes=["M"],
+        before_week="2026-12-14",
+    )
+
+    assert weights == {"L": 0.2, "M": 0.8}
