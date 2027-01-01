@@ -47,9 +47,10 @@ Inventory roll-forward includes refused units returning after \(L_r\) days, post
 
 ## MILP
 
-- Solver: HiGHS (`highspy`) maximizing approximate weekly profit.
-- Constraints: budget sum, \(\pm\)20–30% change vs last week, cash floor, inventory caps, one discount level per product.
-- Piecewise-linear segments approximate \(1 - e^{-x/\kappa}\).
+- Solver: HiGHS (`highspy`), maximizing sum of V_p,d(z_p) minus total spend, with z_p = sum_g M_gp x_g.
+- V = sellable orders (size level) times margin, including refusal and returns.
+- Constraints: budget sum, pins, max change, min/max ad-set budget, cash floor, one discount level per product.
+- Each curve is piecewise linear with SOS2 adjacency enforced by binaries.
 
 ## MPC
 

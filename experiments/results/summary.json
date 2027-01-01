@@ -2,49 +2,49 @@
   "seeds": 40,
   "weeks": 8,
   "margin_M": 0.05,
-  "margin_abs_egp": 864.026616666666,
+  "margin_abs_egp": 858.3990083333324,
   "H1": {
     "hypothesis": "B profit > A",
-    "mean_B": 18663.750999999982,
+    "mean_B": 18034.749499999984,
     "mean_A": 15822.336999999976,
     "bootstrap_ci_diff": {
-      "mean_diff": 2841.4140000000098,
-      "ci_low": 782.6733187500105,
-      "ci_high": 5047.774668750009
+      "mean_diff": 2212.412500000007,
+      "ci_low": 412.3487000000078,
+      "ci_high": 4059.590600000008
     },
-    "p_value_two_sided": 0.010666940243664439,
+    "p_value_two_sided": 0.01961026942076541,
     "supported": true
   },
   "H2": {
     "hypothesis": "B profit > A2",
-    "mean_B": 18663.750999999982,
+    "mean_B": 18034.749499999984,
     "mean_A2": 16628.729999999985,
     "bootstrap_ci_diff": {
-      "mean_diff": 2035.021,
-      "ci_low": -92.94035625000265,
-      "ci_high": 4168.429531250001
+      "mean_diff": 1406.0194999999978,
+      "ci_low": -337.5501250000033,
+      "ci_high": 3135.5350374999975
     },
-    "p_value_two_sided": 0.06109568546884031,
+    "p_value_two_sided": 0.11061421385913188,
     "supported": false
   },
   "H3": {
     "hypothesis": "B non-inferior to A and A2 (M=0.05) and superior to at least one",
     "non_inferiority_A": {
-      "mean_diff": 2841.4140000000098,
-      "margin": 864.026616666666,
-      "p_value": 0.00023442474228374532,
+      "mean_diff": 2212.412500000007,
+      "margin": 858.3990083333324,
+      "p_value": 0.00036442256409163765,
       "non_inferior": true
     },
     "non_inferiority_A2": {
-      "mean_diff": 2035.021,
-      "margin": 864.026616666666,
-      "p_value": 0.003004467016718526,
+      "mean_diff": 1406.0194999999978,
+      "margin": 858.3990083333324,
+      "p_value": 0.0042787934969890085,
       "non_inferior": true
     },
     "bretz": {
       "rejected": {
         "B_vs_A": true,
-        "B_vs_A2": true
+        "B_vs_A2": false
       },
       "adjusted_alpha": {
         "B_vs_A": 0.025,
@@ -58,7 +58,7 @@
     "engine_means": {
       "a": 15822.336999999976,
       "a2": 16628.729999999985,
-      "milp": 18663.750999999982
+      "milp": 18034.749499999984
     },
     "factorial_supported": true
   },

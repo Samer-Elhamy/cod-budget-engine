@@ -26,4 +26,5 @@
 
 ## Deviations log
 
-_(filled after run in `experiments/results/summary.json`)_
+- Engine B was corrected after the first results had been seen. Seeds, weeks, baselines, margin and statistics are unchanged. See `docs/decisions/member1-optimizer-remediation.md`.
+- Runs use `use_mpc=False`, so B is the single-week MILP.

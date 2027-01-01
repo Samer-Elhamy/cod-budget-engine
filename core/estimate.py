@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import math
 import os
 from dataclasses import dataclass
@@ -35,6 +36,13 @@ PRIOR_LAM = 0.3
 PRIOR_R0 = 0.14
 PRIOR_RHO = 0.10
 PRIOR_KAPPA_R = 5000.0
+# Post-delivery return rate: prior mean and its weight in pseudo-deliveries.
+PRIOR_Q = 0.04
+PRIOR_Q_STRENGTH = 50.0
+# Weeks excluded from the return rate (14-day return window).
+RETURN_IMMATURE_WEEKS = 2
+
+logger = logging.getLogger(__name__)
 
 
 def weekly_adstock(xs: np.ndarray, lam: float = PRIOR_LAM) -> np.ndarray:
@@ -50,6 +58,19 @@ class ProductPosterior:
     product_id: str
     means: dict[str, float]
     samples: dict[str, np.ndarray] | None = None
+    # "pymc" | "map" | "prior" | "map_unconverged" | "map_after_pymc_error"
+    method: str = "prior"
+    n_weeks: int = 0
+
+
+def _return_rate(state: dict[str, Any], pid: str) -> float:
+    """Return rate from weeks whose return window has closed, shrunk to the prior."""
+    weeks = sorted({r["week_start"] for r in state["history"]})
+    closed = set(weeks[:-RETURN_IMMATURE_WEEKS])
+    rows = [r for r in state["history"] if r["product_id"] == pid and r["week_start"] in closed]
+    delivered = sum(int(r["delivered"]) for r in rows)
+    returned = sum(int(r.get("returned", 0)) for r in rows)
+    return (returned + PRIOR_Q * PRIOR_Q_STRENGTH) / (delivered + PRIOR_Q_STRENGTH)
 
 
 def _delivery_mature_rows(state: dict[str, Any], max_delivery_days: int = 7) -> list[dict[str, Any]]:
@@ -88,7 +109,7 @@ def estimate_products(
 ) -> dict[str, ProductPosterior]:
     """Estimate per-product parameters from state history."""
     mature = _delivery_mature_rows(state)
-    weekly = _aggregate_product_weekly({**state, "history": mature or state["history"]})
+    weekly = _aggregate_product_weekly({**state, "history": mature})
     out: dict[str, ProductPosterior] = {}
 
     for p in state["products"]:
@@ -97,7 +118,9 @@ def estimate_products(
         prior_a = CATEGORY_PRIORS.get(cat, CATEGORY_PRIORS["default"])["a"]
         prior_eps = CATEGORY_PRIORS.get(cat, CATEGORY_PRIORS["default"])["eps"]
         rows = weekly.get(pid, [])
-        if len(rows) < 2:
+        q = _return_rate(state, pid)
+        # Weeks with no resolved outcome say nothing about refusal.
+        if sum(1 for t in rows if t[2] + t[3] > 0) < 2:
             out[pid] = ProductPosterior(
                 product_id=pid,
                 means={
@@ -109,7 +132,9 @@ def estimate_products(
                     "rho": PRIOR_RHO,
                     "kappa_r": PRIOR_KAPPA_R,
                     "eps": prior_eps[0],
+                    "q": q,
                 },
+                n_weeks=len(rows),
             )
             continue
 
@@ -117,19 +142,25 @@ def estimate_products(
         orders = np.array([t[1] for t in rows], dtype=float)
         delivered = np.array([t[2] for t in rows], dtype=float)
         refused = np.array([t[3] for t in rows], dtype=float)
-        total_ord = np.maximum(delivered + refused, 1.0)
-        refuse_obs = refused / total_ord
+        resolved = delivered + refused
+        refuse_obs = np.where(resolved > 0, refused / np.maximum(resolved, 1.0), np.nan)
+        pymc_failed = False
 
         if HAS_PYMC and len(rows) >= 4 and not os.environ.get("COD_ENGINE_ESTIMATE_FAST"):
             try:
                 post = _estimate_pymc(pid, xs, orders, refuse_obs, prior_a, prior_eps, draws, tune, chains)
+                post.means["q"] = q
+                post.method, post.n_weeks = "pymc", len(rows)
                 out[pid] = post
                 continue
             except Exception:
-                pass
+                pymc_failed = True
+                logger.warning("PyMC failed for %s; using MAP fallback", pid, exc_info=True)
 
-        means = _estimate_scipy_map(xs, orders, refuse_obs, prior_a, prior_eps)
-        out[pid] = ProductPosterior(product_id=pid, means=means, samples=None)
+        means, converged = _estimate_scipy_map(xs, orders, refuse_obs, prior_a, prior_eps)
+        means["q"] = q
+        method = "map_after_pymc_error" if pymc_failed else ("map" if converged else "map_unconverged")
+        out[pid] = ProductPosterior(product_id=pid, means=means, method=method, n_weeks=len(rows))
 
     return out
 
@@ -140,7 +171,7 @@ def _estimate_scipy_map(
     refuse_obs: np.ndarray,
     prior_a: tuple[float, float],
     prior_eps: tuple[float, float],
-) -> dict[str, float]:
+) -> tuple[dict[str, float], bool]:
     stock = weekly_adstock(xs)
     scale = max(float(np.mean(orders)), 1.0)
 
@@ -151,7 +182,7 @@ def _estimate_scipy_map(
         pred_orders = b + a * (1.0 - np.exp(-stock / max(kappa, 1e-3)))
         refuse_pred = r0 + rho * (1.0 - np.exp(-xs / max(kappa_r, 1e-3)))
         refuse_pred = np.clip(refuse_pred, 0.01, 0.95)
-        ll = np.sum((orders - pred_orders) ** 2) / scale + np.sum(((refuse_obs - refuse_pred) / 0.07) ** 2)
+        ll = np.sum((orders - pred_orders) ** 2) / scale + np.nansum(((refuse_obs - refuse_pred) / 0.07) ** 2)
         prior = (
             ((a - prior_a[0]) / prior_a[1]) ** 2
             + ((b - PRIOR_B) / 6.0) ** 2
@@ -178,7 +209,7 @@ def _estimate_scipy_map(
     ]
     res = optimize.minimize(loss, x0, method="L-BFGS-B", bounds=bounds)
     a, b, log_kappa, r0, rho, log_kappa_r, eps = res.x
-    return {
+    means = {
         "a": float(a),
         "b": float(b),
         "kappa": float(math.exp(log_kappa)),
@@ -188,6 +219,7 @@ def _estimate_scipy_map(
         "kappa_r": float(math.exp(log_kappa_r)),
         "eps": float(eps),
     }
+    return means, bool(res.success)
 
 
 def _estimate_pymc(
@@ -217,12 +249,15 @@ def _estimate_pymc(
 
         refuse_pred = r0 + rho * (1.0 - pm.math.exp(-xs / kappa_r))
         refuse_pred = pm.math.clip(refuse_pred, 0.01, 0.95)
-        pm.Normal("refuse_obs", mu=refuse_pred, sigma=0.07, observed=refuse_obs)
+        seen = np.flatnonzero(~np.isnan(refuse_obs))
+        pm.Normal("refuse_obs", mu=refuse_pred[seen], sigma=0.07, observed=refuse_obs[seen])
 
         idata = pm.sample(
             draws=draws,
             tune=tune,
             chains=chains,
+            # PyMC's default is cpu_count // 2, which is 0 on a 1-CPU machine.
+            cores=1,
             progressbar=False,
             compute_convergence_checks=False,
         )

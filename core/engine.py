@@ -35,6 +35,12 @@ def plan_week(
         raise ValueError(f"Unknown engine: {engine}")
 
     v = validate_decision(state, decision, constraints)
+    # A planner that refused to issue a plan must never be overridden.
+    own = decision.get("validator") or {}
+    if own.get("passed") is False:
+        seen = {(x["code"], x.get("ad_set_id")) for x in v["violations"]}
+        v["violations"] += [x for x in own["violations"] if (x["code"], x.get("ad_set_id")) not in seen]
+        v["passed"] = False
     decision["validator"] = v
     validate("decision", decision)
     return decision

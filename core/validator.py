@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 
@@ -34,6 +35,30 @@ def validate_decision(
     active_ids = {g["id"] for g in state["ad_sets"] if g["status"] == "active"} - excluded
     prev_by_id = {g["id"]: float(g.get("spend_last_week", 0.0)) for g in state["ad_sets"]}
     alloc_by_id = {a["ad_set_id"]: a for a in decision.get("allocations", [])}
+
+    status_by_id = {g["id"]: g["status"] for g in state["ad_sets"]}
+    seen_ids: set[str] = set()
+    for a in decision.get("allocations", []):
+        g_id = a["ad_set_id"]
+        code = None
+        if not math.isfinite(float(a["budget"])):
+            code, msg = "NON_FINITE", "ميزانية ليست رقمًا صالحًا."
+        elif g_id in seen_ids:
+            code, msg = "DUPLICATE_ADSET", "مجموعة إعلانية مكررة في التوزيع."
+        elif g_id not in status_by_id:
+            code, msg = "UNKNOWN_ADSET", "مجموعة إعلانية غير موجودة في المتجر."
+        elif status_by_id[g_id] != "active" and float(a["budget"]) > 0:
+            code, msg = "INACTIVE_SPEND", "صرف على مجموعة غير نشطة."
+        seen_ids.add(g_id)
+        if code:
+            violations.append({"code": code, "message_ar": msg, "ad_set_id": g_id})
+
+    matrix = state["attribution"]["matrix"]
+    for g_id in active_ids:
+        if sum(matrix.get(g_id, {}).values()) > 1.0 + 1e-6:
+            violations.append(
+                {"code": "ATTRIBUTION_ROW", "message_ar": "حصص الإسناد تتجاوز 100%.", "ad_set_id": g_id}
+            )
 
     total = sum(float(a["budget"]) for a in decision.get("allocations", []))
     if abs(total - budget_weekly) > 1.0 + 1e-6 * budget_weekly:
@@ -149,7 +174,7 @@ def validate_decision(
             }
         )
 
-    inv = {p["id"]: p["sizes"] for p in state["products"]}
+    options = {p["id"]: p.get("discount_options") for p in state["products"]}
     for d in decision.get("discounts", []):
         pid = d["product_id"]
         disc = float(d["discount"])
@@ -174,8 +199,10 @@ def validate_decision(
                     "message_ar": "الخصم يجب أن يكون من {0,10,20,30}%.",
                 }
             )
-        if pid in inv and sum(inv[pid].values()) <= 0 and disc == 0:
-            pass  # stockout handled in MILP
+        if disc > 0 and options.get(pid) is not None and disc not in options[pid]:
+            violations.append(
+                {"code": "DISCOUNT_OPTIONS", "message_ar": f"الخصم غير متاح للمنتج {pid}."}
+            )
 
     for a in decision.get("allocations", []):
         if not a.get("reason_ar"):
