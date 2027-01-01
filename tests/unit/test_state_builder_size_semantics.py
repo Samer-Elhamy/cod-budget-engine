@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import pytest
+
 from backend.app.services.state_builder import _classify_status, _derive_size_weights, _history_from_payload
+from core.estimate import _return_rate
 
 
 def test_returned_orders_are_counted_as_delivered_subsets() -> None:
@@ -151,3 +154,28 @@ def test_size_weights_exclude_current_and_future_weeks() -> None:
 def test_missing_order_status_is_safe_and_unclassified() -> None:
     assert _classify_status(None) is None
     assert _classify_status("") is None
+
+
+
+def test_legacy_return_counts_cannot_exceed_delivered_orders() -> None:
+    history = [
+        {
+            "week_start": "2026-12-01",
+            "product_id": "P-1",
+            "delivered": 1,
+            "returned": 5,
+        },
+        {
+            "week_start": "2026-12-08",
+            "product_id": "P-1",
+            "delivered": 0,
+            "returned": 0,
+        },
+        {
+            "week_start": "2026-12-15",
+            "product_id": "P-1",
+            "delivered": 0,
+            "returned": 0,
+        },
+    ]
+    assert _return_rate({"history": history}, "P-1") == pytest.approx(3 / 51)
