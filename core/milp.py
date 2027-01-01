@@ -43,7 +43,9 @@ def _weekly_response(par: dict[str, float], meta: dict[str, Any], x: float, d: f
     kappa_r = max(float(par.get("kappa_r", 5000.0)), 1e-6)
     r = float(par.get("r0", 0.14)) + float(par.get("rho", 0.10)) * (1.0 - math.exp(-x / kappa_r))
     r = min(max(r, 0.0), 1.0)
-    kept = (1.0 - r) * (1.0 - float(par.get("q", 0.0)))
+    q = float(par.get("q", 0.0))
+    q = min(max(q, 0.0), 1.0) if math.isfinite(q) else 0.0
+    kept = (1.0 - r) * (1.0 - q)
     margin = (
         kept * (meta["price"] * (1.0 - d) * (1.0 - meta["cod_fee_rate"]) - meta["unit_cost"])
         - meta["ship_cost"]
