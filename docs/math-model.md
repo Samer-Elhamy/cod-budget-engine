@@ -32,14 +32,16 @@ g(d) = \min\left((1-d)^{-\varepsilon_i}, g_{\max}\right)
 r_{i,t} = r_i^0 + \rho_i\left(1 - e^{-\tilde{x}_{i,t}/\kappa_i^r}\right)
 \]
 
-Refusal is estimated only from orders past the maximum delivery window (mature weeks in `core/estimate.py`).
+Refusal is estimated only from orders past the maximum delivery window (mature weeks in `core/estimate.py`). The post-delivery return rate \(q_i\) is estimated from mature delivered orders; returned orders are included in `delivered`, because `returned` is a subset of `delivered`. The current prior is 4% with 50 pseudo-deliveries.
 
 Unit margin (COD):
 \[
-m_{i,t} = (1-r_{i,t})\bigl[p_i(1-d_i)(1-\phi) - c_i\bigr] - h_i - r_{i,t} k_i
+m_{i,t} = (1-r_{i,t})(1-q_i)\bigl[p_i(1-d_i)(1-\phi) - c_i\bigr] - h_i - r_{i,t} k_i
 \]
 
 ## Sizes and inventory
+
+`size_weights` represent the historical share of ordered units by size (latest 8 observed weeks), not the current inventory mix. On cold start, the builder uses a uniform prior over known inventory and core sizes. The model retains unavailable core sizes in the demand mix so a zero-stock core size is not silently removed.
 
 Sales \(S_{ij,t} \le I_{ij,t}\). Core-size stockouts apply penalty \(\rho^{\text{size}}\) on effective demand in the simulator.
 
@@ -47,9 +49,10 @@ Inventory roll-forward includes refused units returning after \(L_r\) days, post
 
 ## MILP
 
-- Solver: HiGHS (`highspy`) maximizing approximate weekly profit.
-- Constraints: budget sum, \(\pm\)20–30% change vs last week, cash floor, inventory caps, one discount level per product.
-- Piecewise-linear segments approximate \(1 - e^{-x/\kappa}\).
+- Solver: HiGHS (`highspy`), maximizing sum of V_p,d(z_p) minus total spend, with z_p = sum_g M_gp x_g.
+- V = sellable orders (size level) times margin, including refusal and returns.
+- Constraints: budget sum, pins, max change, min/max ad-set budget, cash floor, one discount level per product.
+- Each curve is piecewise linear with SOS2 adjacency enforced by binaries.
 
 ## MPC
 
