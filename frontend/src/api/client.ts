@@ -181,8 +181,15 @@ export const api = {
     return parseJson(res)
   },
 
-  exportAdsManagerUrl(storeId: string): string {
-    return `${baseUrl()}${API_PREFIX}/stores/${storeId}/export/ads-manager.csv`
+  async downloadAdsManagerCsv(storeId: string): Promise<Blob> {
+    const res = await fetch(
+      `${baseUrl()}${API_PREFIX}/stores/${storeId}/export/ads-manager.csv`,
+      { headers: authHeaders() },
+    )
+    if (!res.ok) {
+      await parseJson<never>(res)
+    }
+    return res.blob()
   },
 
   async postMessage(storeId: string, text: string): Promise<{ ok: boolean }> {
@@ -217,13 +224,21 @@ export const api = {
     return parseJson(res)
   },
 
-  monthlyReportUrl(
+  async downloadMonthlyReport(
     storeId: string,
     month: string,
     format: "html" | "pdf",
     language: "ar" | "en" = "en",
-  ): string {
-    return `${baseUrl()}${API_PREFIX}/stores/${storeId}/reports/monthly?month=${encodeURIComponent(month)}&format=${format}&language=${language}`
+  ): Promise<Blob> {
+    const params = new URLSearchParams({ month, format, language })
+    const res = await fetch(
+      `${baseUrl()}${API_PREFIX}/stores/${storeId}/reports/monthly?${params.toString()}`,
+      { headers: authHeaders() },
+    )
+    if (!res.ok) {
+      await parseJson<never>(res)
+    }
+    return res.blob()
   },
 
   async getSystemStatus(): Promise<SystemComponent[]> {

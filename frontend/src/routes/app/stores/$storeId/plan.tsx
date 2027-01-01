@@ -51,7 +51,21 @@ function PlanPage() {
     mutationFn: (rid: string) => api.rejectRecommendation(rid, t("plan.rejectedNote")),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["recommendations", storeId] }),
   })
-  const exportCsv = () => window.open(api.exportAdsManagerUrl(storeId), "_blank")
+  const exportCsv = async () => {
+    try {
+      const blob = await api.downloadAdsManagerCsv(storeId)
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement("a")
+      anchor.href = url
+      anchor.download = "ads-manager-bulk.csv"
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not download the CSV export.")
+    }
+  }
 
   if (isLoading || !plan) return <p>{t("common.loading")}</p>
 

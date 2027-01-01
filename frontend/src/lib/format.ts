@@ -4,7 +4,8 @@ function localeOf(language: FormatLanguage) {
   return language === "ar" ? "ar-EG" : "en-EG"
 }
 
-export function formatEGP(value: number, language: FormatLanguage = "ar"): string {
+export function formatEGP(value: number | null | undefined, language: FormatLanguage = "ar"): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "—"
   return new Intl.NumberFormat(localeOf(language), {
     style: "currency",
     currency: "EGP",
@@ -12,7 +13,8 @@ export function formatEGP(value: number, language: FormatLanguage = "ar"): strin
   }).format(value)
 }
 
-export function formatPct(value: number, language: FormatLanguage = "ar"): string {
+export function formatPct(value: number | null | undefined, language: FormatLanguage = "ar"): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "—"
   return new Intl.NumberFormat(localeOf(language), {
     style: "percent",
     maximumFractionDigits: 1,
