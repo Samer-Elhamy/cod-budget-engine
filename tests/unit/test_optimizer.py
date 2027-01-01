@@ -211,3 +211,11 @@ def test_core_stockout_penalty_applies_without_size_weights():
         "size_weights": {},
     }
     assert sellable_orders(100.0, meta) == pytest.approx(65.0)
+
+
+
+def test_return_rate_is_clamped_to_a_valid_probability() -> None:
+    meta = product("p", price=100.0)
+    margin_at_full_returns = _weekly_response({**PAR, "q": 1.25}, meta, 0.0)[2]
+    margin_at_one_hundred_percent = _weekly_response({**PAR, "q": 1.0}, meta, 0.0)[2]
+    assert margin_at_full_returns == pytest.approx(margin_at_one_hundred_percent)
