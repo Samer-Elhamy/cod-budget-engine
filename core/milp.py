@@ -32,6 +32,14 @@ STABILITY_WEIGHT = 1e-4
 DISCOUNT_TIEBREAK = 1e-3
 
 
+def _bounded_probability(value: Any) -> float:
+    try:
+        probability = float(value)
+    except (TypeError, ValueError):
+        return 0.0
+    return min(max(probability, 0.0), 1.0) if math.isfinite(probability) else 0.0
+
+
 def _weekly_response(par: dict[str, float], meta: dict[str, Any], x: float, d: float = 0.0) -> tuple[float, float, float]:
     """Steady-state (demand, refusal rate, margin per shipped order) at weekly spend ``x``."""
     lam = min(max(float(par.get("lam", 0.3)), 0.0), 0.95)
@@ -43,8 +51,7 @@ def _weekly_response(par: dict[str, float], meta: dict[str, Any], x: float, d: f
     kappa_r = max(float(par.get("kappa_r", 5000.0)), 1e-6)
     r = float(par.get("r0", 0.14)) + float(par.get("rho", 0.10)) * (1.0 - math.exp(-x / kappa_r))
     r = min(max(r, 0.0), 1.0)
-    q = float(par.get("q", 0.0))
-    q = min(max(q, 0.0), 1.0) if math.isfinite(q) else 0.0
+    q = _bounded_probability(par.get("q", 0.0))
     kept = (1.0 - r) * (1.0 - q)
     margin = (
         kept * (meta["price"] * (1.0 - d) * (1.0 - meta["cod_fee_rate"]) - meta["unit_cost"])
@@ -328,7 +335,7 @@ def plan_milp(
         d = chosen_disc.get(pid, 0.0)
         demand, r, margin = _weekly_response(est[pid], meta, planned_x.get(pid, 0.0), d)
         orders = sellable_orders(demand, meta)
-        kept = orders * (1.0 - r) * (1.0 - float(est[pid].get("q", 0.0)))
+        kept = orders * (1.0 - r) * (1.0 - _bounded_probability(est[pid].get("q", 0.0)))
         exp_profit += orders * margin
         exp_cash += kept * meta["price"] * (1.0 - d) * (1.0 - meta["cod_fee_rate"])
         exp_orders += orders
