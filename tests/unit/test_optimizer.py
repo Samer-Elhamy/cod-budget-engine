@@ -203,3 +203,11 @@ def test_pymc_runs_on_a_one_cpu_machine(monkeypatch):
     state = make_state([product("p1")], {"g1": {"p1": 1.0}}, [1000])
     state["history"] = [row(f"2026-01-{d:02d}", 35, 15) for d in (5, 12, 19, 26)] + [row("2026-02-02", 35, 15)]
     assert estimate_products(state, draws=20, tune=20)["p1"].method == "pymc"
+
+def test_core_stockout_penalty_applies_without_size_weights():
+    meta = {
+        "sizes": {"S": 100, "M": 0, "L": 100},
+        "core_sizes": ["M"],
+        "size_weights": {},
+    }
+    assert sellable_orders(100.0, meta) == pytest.approx(65.0)
