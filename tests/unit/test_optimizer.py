@@ -226,3 +226,24 @@ def test_invalid_return_rate_cannot_inflate_expected_cash() -> None:
     full_return = plan_milp(state, None, estimates("p1", q=1.0))
     assert invalid["expected"]["cash_collected"] == pytest.approx(0.0)
     assert invalid["expected"]["cash_collected"] == pytest.approx(full_return["expected"]["cash_collected"])
+
+
+
+@pytest.mark.parametrize(
+    "constraints",
+    [
+        {"pinned": {"g1": 1300.0}},
+        {"pinned": {"g1": 1200.0}, "max_budget_per_adset": 1100.0},
+        {"pinned": {"missing-ad-set": 500.0}},
+    ],
+)
+def test_conflicting_or_unknown_pins_refuse_without_allocations(constraints) -> None:
+    state = make_state(
+        [product("p1", 300.0), product("p2", 120.0)],
+        TWO,
+        [1000, 1000],
+    )
+    decision = plan_week(state, constraints, use_mpc=False)
+    assert decision["allocations"] == []
+    assert not decision["validator"]["passed"]
+    assert "NO_SAFE_PLAN" in [v["code"] for v in decision["validator"]["violations"]]
