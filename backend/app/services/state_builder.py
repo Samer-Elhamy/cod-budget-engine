@@ -339,8 +339,8 @@ def _history_from_payload(
     )
 
 
-def _classify_status(raw: str) -> str | None:
-    value = raw.casefold()
+def _classify_status(raw: Any) -> str | None:
+    value = str(raw or "").strip().casefold()
     if any(token in value for token in ("return", "مرتج")):
         return "returned"
     if any(token in value for token in ("refus", "رفض")):
