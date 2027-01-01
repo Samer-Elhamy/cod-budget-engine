@@ -23,6 +23,21 @@ def test_returned_orders_are_counted_as_delivered_subsets() -> None:
                 "line_total": 300.0,
             }
         ],
+        "shipments": [
+            {
+                "shipment_id": "S-1",
+                "order_id": "O-1",
+                "status": "delivered",
+                "delivered_at": "2026-12-22",
+                "updated_at": "2026-12-22T12:00:00",
+            },
+            {
+                "shipment_id": "S-2",
+                "order_id": "O-1",
+                "status": "returned",
+                "updated_at": "2026-12-24T12:00:00",
+            },
+        ],
     }
 
     history = _history_from_payload(payload, {"AD-1": {"P-1": 1.0}})
@@ -69,3 +84,39 @@ def test_size_weights_use_uniform_cold_start_not_inventory_proportions() -> None
     )
 
     assert weights == {"L": 1 / 3, "M": 1 / 3, "S": 1 / 3}
+
+def test_return_to_sender_without_delivery_evidence_is_not_a_post_delivery_return() -> None:
+    payload = {
+        "orders": [
+            {
+                "order_id": "O-2",
+                "order_date": "2026-12-21",
+                "ad_set_id": "AD-1",
+                "shipping_status": "returned",
+                "total": 300.0,
+            }
+        ],
+        "order_items": [
+            {
+                "order_id": "O-2",
+                "product_id": "P-1",
+                "size": "M",
+                "quantity": 1,
+                "line_total": 300.0,
+            }
+        ],
+        "shipments": [
+            {
+                "shipment_id": "S-3",
+                "order_id": "O-2",
+                "status": "returned",
+                "updated_at": "2026-12-24T12:00:00",
+            }
+        ],
+    }
+
+    history = _history_from_payload(payload, {"AD-1": {"P-1": 1.0}})
+
+    assert len(history) == 1
+    assert history[0]["delivered"] == 0
+    assert history[0]["returned"] == 0
