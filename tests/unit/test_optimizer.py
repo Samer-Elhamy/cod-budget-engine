@@ -219,3 +219,10 @@ def test_return_rate_is_clamped_to_a_valid_probability() -> None:
     margin_at_full_returns = _weekly_response({**PAR, "q": 1.25}, meta, 0.0)[2]
     margin_at_one_hundred_percent = _weekly_response({**PAR, "q": 1.0}, meta, 0.0)[2]
     assert margin_at_full_returns == pytest.approx(margin_at_one_hundred_percent)
+
+def test_invalid_return_rate_cannot_inflate_expected_cash() -> None:
+    state = make_state([product("p1", 100.0)], {"g1": {"p1": 1.0}}, [1000])
+    invalid = plan_milp(state, None, estimates("p1", q=1.25))
+    full_return = plan_milp(state, None, estimates("p1", q=1.0))
+    assert invalid["expected"]["cash_collected"] == pytest.approx(0.0)
+    assert invalid["expected"]["cash_collected"] == pytest.approx(full_return["expected"]["cash_collected"])
