@@ -58,6 +58,9 @@ def sellable_orders(demand: float, meta: dict[str, Any]) -> float:
     weights = meta.get("size_weights") or {}
     total_w = sum(weights.values())
     if total_w <= 0:
+        core = set(meta.get("core_sizes") or [])
+        if any(sizes.get(size, 0) <= 0 for size in core):
+            demand *= 1.0 - CORE_STOCKOUT_PENALTY
         return min(demand, float(sum(sizes.values())))
     core = set(meta.get("core_sizes") or [])
     if any(sizes.get(s, 0) <= 0 for s in core):
