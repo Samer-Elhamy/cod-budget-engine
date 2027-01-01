@@ -68,9 +68,12 @@ def _return_rate(state: dict[str, Any], pid: str) -> float:
     weeks = sorted({r["week_start"] for r in state["history"]})
     closed = set(weeks[:-RETURN_IMMATURE_WEEKS])
     rows = [r for r in state["history"] if r["product_id"] == pid and r["week_start"] in closed]
-    delivered = sum(int(r["delivered"]) for r in rows)
-    returned = sum(int(r.get("returned", 0)) for r in rows)
-    return (returned + PRIOR_Q * PRIOR_Q_STRENGTH) / (delivered + PRIOR_Q_STRENGTH)
+    delivered = max(0, sum(int(r.get("delivered", 0)) for r in rows))
+    # Legacy snapshots may contain return-to-sender rows outside delivered.
+    # Enforce the contract that post-delivery returns are a subset of delivered.
+    returned = min(delivered, max(0, sum(int(r.get("returned", 0)) for r in rows)))
+    rate = (returned + PRIOR_Q * PRIOR_Q_STRENGTH) / (delivered + PRIOR_Q_STRENGTH)
+    return min(max(rate, 0.0), 1.0)
 
 
 def _delivery_mature_rows(state: dict[str, Any], max_delivery_days: int = 7) -> list[dict[str, Any]]:
